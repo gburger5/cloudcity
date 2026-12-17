@@ -251,8 +251,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </div>
       ) : (
         <div className="pointer-events-auto rounded-2xl border border-slate-800/80 bg-slate-950/75 px-3.5 py-2.5 text-xs text-slate-400 backdrop-blur-md">
-          <strong className="text-slate-200">Tip:</strong> Click any building to inspect &amp; swap
-          models, drag buildings to rearrange the city, or scroll to zoom.
+          <strong className="text-slate-200">Tip:</strong> Drag anywhere to rotate 360° in 3D,
+          scroll to zoom, or click any building to inspect &amp; swap models.
         </div>
       )}
 

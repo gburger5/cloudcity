@@ -10,7 +10,7 @@ import type {
   NodeType,
   SimEvent,
 } from './types/city';
-import { IsometricCanvas } from './components/IsometricCanvas';
+import { City3DCanvas } from './components/City3DCanvas';
 import { TopHud } from './components/TopHud';
 import { ChaosToolbar } from './components/ChaosToolbar';
 import { InspectorPanel } from './components/InspectorPanel';
@@ -255,7 +255,7 @@ export function App() {
         </div>
       )}
 
-      <IsometricCanvas
+      <City3DCanvas
         nodes={nodes}
         edges={edges}
         metrics={metrics}

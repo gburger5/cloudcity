@@ -6,7 +6,7 @@ export const BLUEPRINTS: Blueprint[] = [
     name: 'Enterprise Claude Gateway',
     tagline: '1,000-user regulated rollout · Zero Data Retention · VPC + Spend Caps + Failover',
     badge: 'Flagship AI',
-    baseRps: 24,
+    baseRps: 5.5,
     nodes: [
       {
         id: 'users-1',
@@ -23,7 +23,7 @@ export const BLUEPRINTS: Blueprint[] = [
         label: 'AgentCore Gateway',
         sublabel: 'Cognito Auth + Spend Caps',
         gx: 3,
-        gy: 4,
+        gy: 3,
         config: { maxRps: 600, baseLatencyMs: 22, baseMonthlyCost: 290, region: 'us-east-1' },
       },
       {
@@ -40,7 +40,7 @@ export const BLUEPRINTS: Blueprint[] = [
         type: 'cache',
         label: 'Semantic Cache',
         sublabel: 'ElastiCache Redis',
-        gx: 5,
+        gx: 4,
         gy: 6,
         config: { maxRps: 1400, baseLatencyMs: 12, baseMonthlyCost: 390, cacheHitRate: 0.34 },
       },
@@ -50,7 +50,7 @@ export const BLUEPRINTS: Blueprint[] = [
         label: 'Knowledge Base (RAG)',
         sublabel: 'OpenSearch Serverless',
         gx: 7,
-        gy: 6,
+        gy: 7,
         config: { maxRps: 300, baseLatencyMs: 68, baseMonthlyCost: 920 },
       },
       {
@@ -59,7 +59,7 @@ export const BLUEPRINTS: Blueprint[] = [
         label: 'Bedrock Claude Sonnet',
         sublabel: 'us-east-1 · Primary',
         gx: 8,
-        gy: 3,
+        gy: 4,
         config: {
           model: 'claude-sonnet',
           provider: 'Bedrock',
@@ -75,8 +75,8 @@ export const BLUEPRINTS: Blueprint[] = [
         type: 'fallback',
         label: 'Cross-Region Failover',
         sublabel: 'us-west-2 · Claude Haiku',
-        gx: 10,
-        gy: 5,
+        gx: 11,
+        gy: 3,
         config: {
           model: 'claude-haiku',
           provider: 'Bedrock',
@@ -94,7 +94,7 @@ export const BLUEPRINTS: Blueprint[] = [
         type: 'database',
         label: 'Aurora Audit Ledger',
         sublabel: 'Immutable Compliance Log',
-        gx: 7,
+        gx: 8,
         gy: 1,
         config: { maxRps: 750, baseLatencyMs: 16, baseMonthlyCost: 680 },
       },
@@ -115,7 +115,7 @@ export const BLUEPRINTS: Blueprint[] = [
     name: 'Multi-Agent Support Fleet',
     tagline: 'Autonomous triage + tool-calling agents · Opus + Haiku Router · High Token Burn',
     badge: 'Agentic',
-    baseRps: 18,
+    baseRps: 4.5,
     nodes: [
       {
         id: 'u1',
@@ -212,7 +212,7 @@ export const BLUEPRINTS: Blueprint[] = [
     name: 'Serverless SaaS + AI Copilot',
     tagline: 'Multi-provider failover (Bedrock → OpenAI) · Lambda + Aurora + Redis',
     badge: 'Multi-Cloud',
-    baseRps: 45,
+    baseRps: 12,
     nodes: [
       {
         id: 'su1',

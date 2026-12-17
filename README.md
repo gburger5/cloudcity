@@ -10,7 +10,7 @@ Import your real **Terraform (`.tf`)**, **AWS CDK (`.ts`/`.py`)**, or run the **
 
 ## Key Features
 
-- **60 FPS 2.5D Isometric City Engine** — Bespoke isometric buildings for Edge CDN, API Gateway, AI Guardrails, Semantic Caches, Serverless/ECS, Multi-Agent Cores, Vector DBs (RAG), Frontier LLM Monoliths (Claude, GPT-4o, Gemini), Failover Regions, and Audit Databases.
+- **Full 360° 3D WebGL City Engine (Three.js)** — Orbit, tilt, zoom, and trigger Cinematic 360° Auto-Orbit around bespoke sculpted 3D buildings (Edge CDN, API Gateway, AI Guardrails, Crystalline Semantic Caches, Multi-Agent Neural Spires, Vector DB Silos, Frontier LLM Monoliths, Failover Towers, and Audit Vaults) connected by elevated glowing 3D energy highways.
 - **Real LLM Inference & Cloud Physics** — Models prefill (TTFT) vs. decode speed, prompt-cache discounts (up to 90% off input tokens), TPM/RPM quota exhaustion, 429 retry storms, and projected monthly Cloud + LLM unit economics.
 - **One-Click Chaos & Optimization Deck**:
   - **10x Traffic Spike** & continuous load surge slider
@@ -50,7 +50,7 @@ Then click **Import TF / CDK / AWS** in the web app and paste `cloudcity.json` t
 
 ## Tech Stack
 
-- **React 19 + TypeScript + Vite + Tailwind CSS v4**
+- **React 19 + TypeScript + Vite + Tailwind CSS v4 + Three.js (WebGL)**
 - **Custom High-DPI HTML5 Canvas 2.5D Isometric Renderer** (zero heavy diagramming dependencies)
 - **Zero-dependency Node.js Read-Only AWS Scanner CLI**
 

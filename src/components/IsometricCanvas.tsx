@@ -553,6 +553,23 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
         ctx.fillRect(bx, by, barW * pct, barH);
       }
 
+      ctx.restore();
+    };
+
+    const drawBuildingOverlay = (
+      node: CityNode,
+      runtime: NodeRuntimeState | undefined,
+      originX: number,
+      originY: number,
+      zoom: number,
+      isSelected: boolean
+    ) => {
+      const { x, y } = isoToScreen(node.gx, node.gy, originX, originY, zoom);
+      const spec = NODE_CATALOG[node.type];
+      const h = spec.height * zoom;
+      const status = runtime?.status ?? 'healthy';
+
+      ctx.save();
       // Alert pill (429 / OFFLINE / FAILOVER)
       let alertText: string | null = null;
       let alertBg = '#ef4444';
@@ -565,7 +582,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
       } else if (runtime && runtime.status === 'critical') {
         alertText = `OVERLOADED ${Math.round(runtime.utilization * 100)}%`;
         alertBg = '#ef4444';
-      } else if (node.type === 'fallback' && runtime && runtime.rps > 0.5) {
+      } else if (node.type === 'fallback' && runtime && runtime.rps > 0.3) {
         alertText = 'FAILOVER ACTIVE';
         alertBg = '#059669';
       } else if (node.type === 'cache' && runtime && runtime.cacheHitRate >= 0.6) {
@@ -587,13 +604,13 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
         ctx.fillText(alertText, x, pillY + 8.5 * zoom);
       }
 
-      // Ground label + live cost badge
+      // Ground label + live cost badge (rendered in foreground overlay pass so never occluded)
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.font = `600 ${Math.max(10, 11 * zoom)}px Inter, sans-serif`;
       const labelY = y + 18 * zoom;
       const labelW = ctx.measureText(node.label).width + 12 * zoom;
-      ctx.fillStyle = 'rgba(7, 11, 20, 0.82)';
+      ctx.fillStyle = 'rgba(7, 11, 20, 0.88)';
       ctx.beginPath();
       ctx.roundRect(x - labelW / 2, labelY - 2 * zoom, labelW, 17 * zoom, 4 * zoom);
       ctx.fill();
@@ -602,8 +619,14 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
 
       if (runtime && runtime.monthlyCost > 0) {
         ctx.font = `600 ${Math.max(9, 10 * zoom)}px ui-monospace, monospace`;
+        const costStr = formatMoney(runtime.monthlyCost);
+        const cw = ctx.measureText(costStr).width + 8 * zoom;
+        ctx.fillStyle = 'rgba(7, 11, 20, 0.78)';
+        ctx.beginPath();
+        ctx.roundRect(x - cw / 2, labelY + 15 * zoom, cw, 13 * zoom, 3 * zoom);
+        ctx.fill();
         ctx.fillStyle = runtime.monthlyCost > 5000 ? '#fbbf24' : '#94a3b8';
-        ctx.fillText(formatMoney(runtime.monthlyCost), x, labelY + 16 * zoom);
+        ctx.fillText(costStr, x, labelY + 16 * zoom);
       }
 
       ctx.restore();
@@ -931,6 +954,18 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
         ctx.restore();
       }
       particlesRef.current = nextParticles;
+
+      // 6. Final overlay pass: building labels, costs, and urgent alert pills (never clipped by geometry)
+      for (const node of sortedNodes) {
+        drawBuildingOverlay(
+          node,
+          curMetrics.nodeStates[node.id],
+          originX,
+          originY,
+          zoom,
+          selId === node.id
+        );
+      }
 
       animId = requestAnimationFrame(render);
     };

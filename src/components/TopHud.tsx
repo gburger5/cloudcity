@@ -50,9 +50,9 @@ export const TopHud: React.FC<TopHudProps> = ({
         : 'text-rose-400 border-rose-500/40 bg-rose-500/15 animate-pulse';
 
   return (
-    <header className="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <header className="pointer-events-none fixed top-0 left-0 right-0 z-20 flex items-center justify-between gap-2 px-3 py-2.5">
       {/* Brand + Blueprint Switcher */}
-      <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-slate-700/60 bg-slate-950/80 px-3.5 py-2 shadow-2xl backdrop-blur-xl">
+      <div className="pointer-events-auto flex shrink-0 items-center gap-2.5 rounded-2xl border border-slate-700/60 bg-slate-950/85 px-3 py-1.5 shadow-2xl backdrop-blur-xl">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-indigo-600 shadow-lg shadow-sky-500/25">
             <svg viewBox="0 0 24 24" className="h-5 w-5 text-white" fill="currentColor">
@@ -105,7 +105,7 @@ export const TopHud: React.FC<TopHudProps> = ({
       </div>
 
       {/* Live Telemetry Strip */}
-      <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-slate-700/60 bg-slate-950/80 px-3 py-2 shadow-2xl backdrop-blur-xl">
+      <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-slate-700/60 bg-slate-950/85 px-2.5 py-1.5 shadow-2xl backdrop-blur-xl">
         <div className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1 ${healthColor}`}>
           <Activity className="h-3.5 w-3.5" />
           <div className="leading-none">
@@ -184,13 +184,13 @@ export const TopHud: React.FC<TopHudProps> = ({
       </div>
 
       {/* Import / Export Actions */}
-      <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-slate-700/60 bg-slate-950/80 p-1.5 shadow-2xl backdrop-blur-xl">
+      <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-2xl border border-slate-700/60 bg-slate-950/85 p-1.5 shadow-2xl backdrop-blur-xl">
         <button
           onClick={onOpenImport}
-          className="flex items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 shadow-lg shadow-sky-500/20 transition hover:bg-sky-400"
+          className="flex items-center gap-1.5 rounded-xl bg-sky-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 shadow-lg shadow-sky-500/20 transition hover:bg-sky-400"
         >
           <Upload className="h-3.5 w-3.5" />
-          Import TF / CDK / AWS
+          Import IaC / AWS
         </button>
         <button
           onClick={onOpenExport}

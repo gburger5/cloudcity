@@ -7,7 +7,7 @@ import type {
 } from '../types/city';
 import { LLM_MODELS } from './models';
 
-const SECONDS_PER_MONTH = 2_592_000;
+const EFFECTIVE_ACTIVE_SECONDS_PER_MONTH = 900_000; // Realistic business-hours active load (~10h/day)
 
 /**
  * Computes real-time Cloud + LLM Inference physics and monthly unit economics
@@ -41,11 +41,11 @@ export function evaluateCitySimulation(
     incomingRps.set(r.id, seedRps);
   }
 
-  // Topological-ish BFS propagation (max 4 passes to handle arbitrary DAGs cleanly)
+  // Topological propagation (8 passes handles deep multi-hop AI chains cleanly)
   const effectiveHitRateByNode = new Map<string, number>();
   const overflowByNode = new Map<string, number>();
 
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < 8; pass++) {
     const nextIncoming = new Map<string, number>();
     for (const r of roots) {
       nextIncoming.set(r.id, seedRps);
@@ -226,7 +226,7 @@ export function evaluateCitySimulation(
       latencyMs = Math.round(ttft + decodeMs + queuePenalty);
 
       // Monthly token cost
-      const monthlyReqs = servedRps * SECONDS_PER_MONTH;
+      const monthlyReqs = servedRps * EFFECTIVE_ACTIVE_SECONDS_PER_MONTH;
       const effectiveInPrice = promptCacheActive
         ? model.inputPer1M * (0.35 + 0.65 * (1 - model.cachedInputDiscount))
         : model.inputPer1M;
@@ -286,7 +286,7 @@ export function evaluateCitySimulation(
       const variableCost =
         node.type === 'users'
           ? 0
-          : (rawRps * SECONDS_PER_MONTH * 0.0000018);
+          : (rawRps * EFFECTIVE_ACTIVE_SECONDS_PER_MONTH * 0.0000018);
       monthlyCost += variableCost;
       monthlyCloudCost += monthlyCost;
 
@@ -339,7 +339,7 @@ export function evaluateCitySimulation(
     const model = LLM_MODELS[ln.config.model ?? 'claude-sonnet'];
     const inTok = ln.config.avgInputTokens ?? 2800;
     const outTok = ln.config.avgOutputTokens ?? 650;
-    const reqs = totalIncomingRps * SECONDS_PER_MONTH;
+    const reqs = totalIncomingRps * EFFECTIVE_ACTIVE_SECONDS_PER_MONTH;
     baselineLlm +=
       ((reqs * inTok) / 1_000_000) * model.inputPer1M +
       ((reqs * outTok) / 1_000_000) * model.outputPer1M;
