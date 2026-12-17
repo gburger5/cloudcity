@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 /**
- * Generates a refined architectural facade texture in light matte clay/glass
- * (inspired by VeloHub / architectural scale models on Dribbble).
+ * Generates a high-contrast architectural porcelain + dark-tinted glass facade
+ * so buildings pop crisply against the slate diorama ground.
  */
 export function createClayFacadeTexture(accentHex: string): THREE.CanvasTexture {
   const size = 512;
@@ -11,8 +11,8 @@ export function createClayFacadeTexture(accentHex: string): THREE.CanvasTexture 
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  // Matte architectural porcelain/clay concrete base
-  ctx.fillStyle = '#edf1f8';
+  // Crisp bright architectural white-concrete shell
+  ctx.fillStyle = '#f8fafc';
   ctx.fillRect(0, 0, size, size);
 
   const cols = 6;
@@ -21,43 +21,38 @@ export function createClayFacadeTexture(accentHex: string): THREE.CanvasTexture 
   const ch = size / rows;
 
   for (let r = 0; r < rows; r++) {
-    // Crisp floor slab recess shadow
-    ctx.fillStyle = '#d8e1f0';
+    ctx.fillStyle = '#cbd5e1';
     ctx.fillRect(0, r * ch, size, 6);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, r * ch + 6, size, 2);
 
     for (let c = 0; c < cols; c++) {
-      const x = c * cw + 8;
-      const y = r * ch + 11;
-      const w = cw - 16;
-      const h = ch - 16;
+      const x = c * cw + 7;
+      const y = r * ch + 10;
+      const w = cw - 14;
+      const h = ch - 15;
 
-      // Soft architectural cool-slate tinted window glass
+      // Deep slate architectural window glass (high contrast!)
       const grad = ctx.createLinearGradient(x, y, x, y + h);
-      grad.addColorStop(0, '#9db2d4');
-      grad.addColorStop(1, '#7c93ba');
+      grad.addColorStop(0, '#334155');
+      grad.addColorStop(1, '#1e293b');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.roundRect(x, y, w, h, 4);
+      ctx.roundRect(x, y, w, h, 3);
       ctx.fill();
 
-      // Subtle diagonal daylight sky reflection
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+      // Clean sky reflection slash
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
       ctx.beginPath();
       ctx.moveTo(x + 2, y + 2);
-      ctx.lineTo(x + w * 0.65, y + 2);
-      ctx.lineTo(x + 2, y + h * 0.6);
+      ctx.lineTo(x + w * 0.6, y + 2);
+      ctx.lineTo(x + 2, y + h * 0.55);
       ctx.closePath();
       ctx.fill();
     }
   }
 
-  // Subtle top architectural accent band
+  // Bold AWS service color roof cornice band
   ctx.fillStyle = accentHex;
-  ctx.globalAlpha = 0.85;
-  ctx.fillRect(0, 0, size, 12);
-  ctx.globalAlpha = 1;
+  ctx.fillRect(0, 0, size, 18);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
@@ -68,8 +63,8 @@ export function createClayFacadeTexture(accentHex: string): THREE.CanvasTexture 
 }
 
 /**
- * Generates a bright, soft matte architectural clay diorama ground (VeloHub style)
- * with clean paved avenues, subtle periwinkle VPC subnet zones, and crisp typography.
+ * High-contrast architectural slate-stone ground with darker asphalt avenues
+ * so bright white buildings & colored AWS accents pop dramatically.
  */
 export function createClayGroundTexture(): THREE.CanvasTexture {
   const w = 2048;
@@ -79,8 +74,8 @@ export function createClayGroundTexture(): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  // Soft cool alabaster / architectural clay plaza
-  ctx.fillStyle = '#e7edf7';
+  // Rich mid-cool architectural concrete stone (creates strong contrast under white buildings!)
+  ctx.fillStyle = '#cdd6e4';
   ctx.fillRect(0, 0, w, h);
 
   const cols = 13;
@@ -88,44 +83,37 @@ export function createClayGroundTexture(): THREE.CanvasTexture {
   const cw = w / cols;
   const ch = h / rows;
 
-  // 3 Soft Tinted VPC Subnet Zones
-  // 1. Public / Edge Subnet
-  ctx.fillStyle = 'rgba(91, 108, 255, 0.06)';
+  // 3 Distinct VPC Subnet Districts
+  ctx.fillStyle = 'rgba(91, 108, 255, 0.08)';
   ctx.beginPath();
-  ctx.roundRect(24, 24, cw * 4.82, h - 48, 24);
+  ctx.roundRect(24, 24, cw * 4.82, h - 48, 20);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(91, 108, 255, 0.22)';
+  ctx.strokeStyle = 'rgba(91, 108, 255, 0.35)';
   ctx.lineWidth = 3;
   ctx.stroke();
 
-  // 2. Private Compute Tier
-  ctx.fillStyle = 'rgba(249, 115, 22, 0.05)';
+  ctx.fillStyle = 'rgba(234, 88, 12, 0.065)';
   ctx.beginPath();
-  ctx.roundRect(cw * 5.06, 24, cw * 2.84, h - 48, 24);
+  ctx.roundRect(cw * 5.06, 24, cw * 2.84, h - 48, 20);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(249, 115, 22, 0.22)';
+  ctx.strokeStyle = 'rgba(234, 88, 12, 0.32)';
   ctx.stroke();
 
-  // 3. Data & Bedrock AI Tier
-  ctx.fillStyle = 'rgba(16, 185, 129, 0.055)';
+  ctx.fillStyle = 'rgba(5, 150, 105, 0.075)';
   ctx.beginPath();
-  ctx.roundRect(cw * 8.12, 24, w - cw * 8.12 - 24, h - 48, 24);
+  ctx.roundRect(cw * 8.12, 24, w - cw * 8.12 - 24, h - 48, 20);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(16, 185, 129, 0.24)';
+  ctx.strokeStyle = 'rgba(5, 150, 105, 0.35)';
   ctx.stroke();
 
-  // Clean light-slate paved avenues
+  // Crisp slate-charcoal paved city avenues
   const roadCols = [2, 5, 8, 10];
   const roadRows = [4];
-  ctx.fillStyle = '#d7e0ef';
-  for (const rc of roadCols) {
-    ctx.fillRect(rc * cw - 20, 0, 40, h);
-  }
-  for (const rr of roadRows) {
-    ctx.fillRect(0, rr * ch - 20, w, 40);
-  }
+  ctx.fillStyle = '#9aa7bc';
+  for (const rc of roadCols) ctx.fillRect(rc * cw - 20, 0, 40, h);
+  for (const rr of roadRows) ctx.fillRect(0, rr * ch - 20, w, 40);
 
-  // Crisp white architectural dashed lane markings
+  // Crisp white dashed road lines
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
   ctx.lineWidth = 2.5;
   ctx.setLineDash([16, 16]);
@@ -143,26 +131,10 @@ export function createClayGroundTexture(): THREE.CanvasTexture {
   }
   ctx.setLineDash([]);
 
-  // Subtle architectural tile seams
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-  ctx.lineWidth = 1.5;
-  for (let c = 1; c < cols; c++) {
-    ctx.beginPath();
-    ctx.moveTo(c * cw, 0);
-    ctx.lineTo(c * cw, h);
-    ctx.stroke();
-  }
-  for (let r = 1; r < rows; r++) {
-    ctx.beginPath();
-    ctx.moveTo(0, r * ch);
-    ctx.lineTo(w, r * ch);
-    ctx.stroke();
-  }
-
-  // Crisp muted slate VPC labels
-  ctx.font = '700 22px Inter, -apple-system, sans-serif';
-  ctx.fillStyle = 'rgba(71, 85, 105, 0.65)';
-  ctx.fillText('PUBLIC / EDGE SUBNET', 48, h - 42);
+  // Clean etched VPC subnet typography
+  ctx.font = '800 22px Inter, -apple-system, sans-serif';
+  ctx.fillStyle = '#334155';
+  ctx.fillText('PUBLIC / EDGE SUBNET', 46, h - 42);
   ctx.fillText('PRIVATE COMPUTE TIER', cw * 5.2, h - 42);
   ctx.fillText('DATA & BEDROCK AI TIER', cw * 8.26, h - 42);
 

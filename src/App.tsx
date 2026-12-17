@@ -78,12 +78,27 @@ export function App() {
   const prevAlertRef = useRef<string>('');
   useEffect(() => {
     let key = 'ok';
-    if (chaos.primaryOutage) {
+    if (chaos.wafAttackWave) {
+      key = metrics.wafProtected ? 'ddos-shielded' : 'ddos-meltdown';
+      if (prevAlertRef.current !== key) {
+        if (metrics.wafProtected) {
+          pushEvent(
+            'warn',
+            `DDoS Attack (+1,200 rps)! AWS WAF Shield absorbing ${metrics.blockedThreatsPerSec}/s — kill WAF to test unshielded impact!`
+          );
+        } else {
+          pushEvent(
+            'critical',
+            'UNSHIELDED DDoS (+1,200 rps)! No active AWS WAF — downstream services melting down!'
+          );
+        }
+      }
+    } else if (chaos.primaryOutage) {
       key = 'outage';
       if (prevAlertRef.current !== key) {
         pushEvent(
           'critical',
-          `${region} primary outage! Rerouting to Bedrock Cross-Region Inference.`
+          `${region} AZ-1 / primary outage! Traffic dynamically rerouting to AZ-2 / failover.`
         );
       }
     } else if (metrics.throttleRate > 0.12) {
@@ -91,7 +106,15 @@ export function App() {
       if (prevAlertRef.current !== key) {
         pushEvent(
           'critical',
-          `Bedrock ThrottlingException 429 (${Math.round(metrics.throttleRate * 100)}%). Enable Prompt Cache or Prompt Router!`
+          `Bedrock ThrottlingException 429 (${Math.round(metrics.throttleRate * 100)}%). Enable Prompt Cache or Router!`
+        );
+      }
+    } else if (metrics.errorRate > 0.15) {
+      key = 'overload';
+      if (prevAlertRef.current !== key) {
+        pushEvent(
+          'critical',
+          `10x Load Spike! Compute/DB saturation exceeded (${Math.round(metrics.errorRate * 100)}% 5xx errors).`
         );
       }
     } else if (chaos.promptCacheBoost && metrics.monthlySavings > 500) {
@@ -99,20 +122,12 @@ export function App() {
       if (prevAlertRef.current !== key) {
         pushEvent(
           'success',
-          `Bedrock Prompt Caching + ElastiCache active — saving ~$${metrics.monthlySavings.toLocaleString()}/mo.`
-        );
-      }
-    } else if (chaos.crossRegionRouter) {
-      key = 'router-win';
-      if (prevAlertRef.current !== key) {
-        pushEvent(
-          'success',
-          'Bedrock Prompt Router active — offloading 65% of simple queries to Claude Haiku.'
+          `Prompt Caching + ElastiCache active — saving ~$${metrics.monthlySavings.toLocaleString()}/mo.`
         );
       }
     }
     prevAlertRef.current = key;
-  }, [chaos, metrics.throttleRate, metrics.monthlySavings, pushEvent, region]);
+  }, [chaos, metrics.throttleRate, metrics.errorRate, metrics.wafProtected, metrics.blockedThreatsPerSec, metrics.monthlySavings, pushEvent, region]);
 
   const handleSelectBlueprint = useCallback(
     (id: string) => {

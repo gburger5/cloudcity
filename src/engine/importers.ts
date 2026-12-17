@@ -72,7 +72,21 @@ function mapTerraformResource(tfType: string, name: string): RawParsedResource |
   if (t.includes('guardrail')) return { type: 'guardrail', label: cleanName, sublabel: 'Bedrock Guardrails' };
   if (t.includes('elasticache') || t.includes('redis'))
     return { type: 'cache', label: cleanName, sublabel: 'Amazon ElastiCache' };
-  if (t.includes('ecs') || t.includes('fargate') || t.includes('eks'))
+  if (t.includes('acm') || t.includes('kms'))
+    return { type: 'acm', label: cleanName, sublabel: 'ACM / KMS' };
+  if (t.includes('cognito'))
+    return { type: 'cognito', label: cleanName, sublabel: 'Amazon Cognito' };
+  if (t.includes('eks'))
+    return { type: 'eks', label: cleanName, sublabel: 'Amazon EKS' };
+  if (t.includes('sns'))
+    return { type: 'sns', label: cleanName, sublabel: 'Amazon SNS' };
+  if (t.includes('eventbridge') || t.includes('cloudwatch_event'))
+    return { type: 'eventbridge', label: cleanName, sublabel: 'EventBridge' };
+  if (t.includes('sfn') || t.includes('step'))
+    return { type: 'stepfunctions', label: cleanName, sublabel: 'Step Functions' };
+  if (t.includes('kinesis'))
+    return { type: 'kinesis', label: cleanName, sublabel: 'Kinesis Streams' };
+  if (t.includes('ecs') || t.includes('fargate'))
     return { type: 'ecs', label: cleanName, sublabel: 'Amazon ECS Fargate' };
   if (t.includes('sqs')) return { type: 'sqs', label: cleanName, sublabel: 'Amazon SQS' };
   if (t.includes('bedrock') || t.includes('sagemaker'))
@@ -118,16 +132,23 @@ function mapCdkConstruct(construct: string, name: string): RawParsedResource | n
 
 const TIER_COLUMN: Record<NodeType, number> = {
   users: 1,
+  acm: 2,
+  cognito: 2,
   cdn: 2,
   waf: 3,
   alb: 4,
   apigw: 4,
+  kinesis: 4,
+  stepfunctions: 5,
   ecs: 5,
+  eks: 5,
   ec2: 5,
   compute: 5,
   guardrail: 6,
   cache: 6,
-  sqs: 6,
+  sns: 6,
+  eventbridge: 6,
+  sqs: 7,
   opensearch: 8,
   dynamodb: 8,
   aurora: 8,

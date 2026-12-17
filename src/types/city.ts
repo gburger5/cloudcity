@@ -2,13 +2,20 @@ export type NodeType =
   | 'users'
   | 'cdn'
   | 'waf'
+  | 'acm'
+  | 'cognito'
   | 'alb'
   | 'apigw'
   | 'cache'
   | 'compute'
   | 'ec2'
   | 'ecs'
+  | 'eks'
   | 'sqs'
+  | 'sns'
+  | 'eventbridge'
+  | 'stepfunctions'
+  | 'kinesis'
   | 'guardrail'
   | 'bedrock'
   | 'bedrock_fallback'
@@ -78,6 +85,7 @@ export interface NodeRuntimeState {
   throttledRate: number;
   cacheHitRate: number;
   monthlyCost: number;
+  blockedRps: number;
   status: 'healthy' | 'warning' | 'critical' | 'offline' | 'standby';
 }
 
@@ -94,7 +102,9 @@ export interface SimMetrics {
   totalMonthlyCost: number;
   baselineMonthlyCost: number;
   monthlySavings: number;
-  blockedThreatsPerMin: number;
+  blockedThreatsPerSec: number;
+  ddosActive: boolean;
+  wafProtected: boolean;
   healthScore: number;
   nodeStates: Record<string, NodeRuntimeState>;
 }

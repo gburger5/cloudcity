@@ -30,8 +30,18 @@ interface LandingStudioProps {
 }
 
 const CATEGORIES: Array<
-  'Edge & Network' | 'Compute & Integration' | 'GenAI (Bedrock)' | 'Data & Storage'
-> = ['Edge & Network', 'Compute & Integration', 'GenAI (Bedrock)', 'Data & Storage'];
+  | 'Edge & Security'
+  | 'Compute & Containers'
+  | 'Messaging & Events'
+  | 'GenAI (Bedrock)'
+  | 'Data & Storage'
+> = [
+  'Edge & Security',
+  'Compute & Containers',
+  'Messaging & Events',
+  'GenAI (Bedrock)',
+  'Data & Storage',
+];
 
 const COLS = 13;
 const ROWS = 9;
