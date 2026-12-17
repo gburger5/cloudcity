@@ -333,7 +333,7 @@ export function App() {
   }
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#030711]">
+    <div className="relative h-screen w-screen overflow-hidden bg-[#eaf0fa]">
       <TopHud
         blueprints={BLUEPRINTS}
         activeBlueprintId={activeBlueprintId}
