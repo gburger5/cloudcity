@@ -26,7 +26,7 @@ Import your real **Terraform (`.tf`)**, **AWS CDK (`.ts`/`.py`)**, or run the **
 ## Quick Start
 
 ```bash
-git clone https://github.com/gabeburger/cloudcity.git
+git clone https://github.com/gburger5/cloudcity.git
 cd cloudcity
 npm install
 npm run dev
