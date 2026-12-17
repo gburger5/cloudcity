@@ -1,0 +1,30 @@
+{
+  "name": "cloudcity",
+  "version": "0.1.0",
+  "private": false,
+  "description": "The open-source SimCity for Cloud & AI Architectures — simulate live traffic, LLM token burn, 429 rate limits, failover, and import real Terraform, CDK, or AWS environments.",
+  "type": "module",
+  "bin": {
+    "cloudcity": "./cli/scan-aws.mjs"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "scan": "node cli/scan-aws.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.469.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6"
+  }
+}
