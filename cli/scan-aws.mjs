@@ -48,11 +48,10 @@ for (const a of (apis?.Items || []).slice(0, 2)) {
 
 const lambdas = awsJson('lambda list-functions');
 for (const fn of (lambdas?.Functions || []).slice(0, 3)) {
-  const isAgent = /agent|orchestrat|ai|bedrock|claude/i.test(fn.FunctionName || '');
   discovered.push({
-    type: isAgent ? 'agent' : 'compute',
+    type: 'compute',
     label: fn.FunctionName,
-    sublabel: `Lambda (${fn.Runtime || 'custom'})`,
+    sublabel: `AWS Lambda (${fn.Runtime || 'custom'})`,
   });
 }
 
@@ -63,22 +62,22 @@ for (const c of (caches?.CacheClusters || []).slice(0, 2)) {
 
 const osDomains = awsJson('opensearch list-domain-names');
 for (const d of (osDomains?.DomainNames || []).slice(0, 2)) {
-  discovered.push({ type: 'vectordb', label: d.DomainName, sublabel: 'OpenSearch' });
+  discovered.push({ type: 'opensearch', label: d.DomainName, sublabel: 'OpenSearch Serverless' });
 }
 
 const dbs = awsJson('rds describe-db-clusters');
 for (const db of (dbs?.DBClusters || []).slice(0, 2)) {
-  discovered.push({ type: 'database', label: db.DBClusterIdentifier, sublabel: db.Engine || 'Aurora' });
+  discovered.push({ type: 'aurora', label: db.DBClusterIdentifier, sublabel: db.Engine || 'Amazon Aurora' });
 }
 
 const tables = awsJson('dynamodb list-tables');
 for (const t of (tables?.TableNames || []).slice(0, 2)) {
-  discovered.push({ type: 'database', label: t, sublabel: 'DynamoDB' });
+  discovered.push({ type: 'dynamodb', label: t, sublabel: 'Amazon DynamoDB' });
 }
 
 const bedrockProfiles = awsJson('bedrock list-inference-profiles');
 for (const p of (bedrockProfiles?.inferenceProfileSummaries || []).slice(0, 2)) {
-  discovered.push({ type: 'llm', label: p.inferenceProfileName || 'Bedrock Model', sublabel: 'Amazon Bedrock' });
+  discovered.push({ type: 'bedrock', label: p.inferenceProfileName || 'Amazon Bedrock', sublabel: 'Amazon Bedrock' });
 }
 
 if (discovered.length === 0) {
@@ -89,14 +88,18 @@ if (discovered.length === 0) {
 
 const TIER = {
   cdn: 2,
-  apigw: 3,
-  guardrail: 5,
-  cache: 5,
-  compute: 6,
-  agent: 6,
-  vectordb: 8,
-  database: 8,
-  llm: 9,
+  waf: 3,
+  apigw: 4,
+  ecs: 5,
+  compute: 5,
+  guardrail: 6,
+  cache: 6,
+  sqs: 6,
+  opensearch: 8,
+  dynamodb: 8,
+  aurora: 8,
+  s3: 8,
+  bedrock: 9,
 };
 
 const nodes = [
@@ -124,7 +127,7 @@ discovered.forEach((r, i) => {
     gx: col,
     gy: Math.min(7, Math.max(1, 2 + count * 2)),
     config:
-      r.type === 'llm'
+      r.type === 'bedrock'
         ? { model: 'claude-sonnet', tpmLimit: 800000, avgInputTokens: 2800, avgOutputTokens: 650 }
         : { maxRps: 500, baseLatencyMs: 30, baseMonthlyCost: 350 },
   });

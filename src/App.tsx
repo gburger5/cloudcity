@@ -1,15 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BLUEPRINTS } from './engine/blueprints';
-import { NODE_CATALOG } from './engine/models';
+import { AWS_SERVICE_CATALOG } from './engine/models';
 import { evaluateCitySimulation } from './engine/simulator';
 import type {
   Blueprint,
   ChaosState,
   CityEdge,
   CityNode,
+  LLMModelId,
   NodeType,
   SimEvent,
 } from './types/city';
+import { LandingStudio } from './components/LandingStudio';
 import { City3DCanvas } from './components/City3DCanvas';
 import { TopHud } from './components/TopHud';
 import { ChaosToolbar } from './components/ChaosToolbar';
@@ -20,9 +22,9 @@ const DEFAULT_CHAOS: ChaosState = {
   trafficMultiplier: 1.0,
   quotaStorm: false,
   primaryOutage: false,
-  semanticCacheBoost: false,
-  smartRouterBoost: false,
-  promptInjectionWave: false,
+  promptCacheBoost: false,
+  crossRegionRouter: false,
+  wafAttackWave: false,
 };
 
 function nowStamp(): string {
@@ -35,8 +37,11 @@ function nowStamp(): string {
 }
 
 export function App() {
+  const [view, setView] = useState<'studio' | 'city'>('studio');
+
   const [activeBlueprintId, setActiveBlueprintId] = useState(BLUEPRINTS[0].id);
   const [activeBlueprintName, setActiveBlueprintName] = useState(BLUEPRINTS[0].name);
+  const [region, setRegion] = useState(BLUEPRINTS[0].region);
   const [baseRps, setBaseRps] = useState(BLUEPRINTS[0].baseRps);
   const [nodes, setNodes] = useState<CityNode[]>(BLUEPRINTS[0].nodes);
   const [edges, setEdges] = useState<CityEdge[]>(BLUEPRINTS[0].edges);
@@ -54,7 +59,7 @@ export function App() {
       id: 'init-1',
       timestamp: nowStamp(),
       severity: 'info',
-      message: 'CloudCity live. Try "10x Spike" or "429 Quota Storm" below!',
+      message: 'CloudCity 3D live (100% local). Trigger "10x Spike" or "Bedrock 429 Storm"!',
     },
   ]);
 
@@ -70,7 +75,6 @@ export function App() {
     [nodes, edges, baseRps, chaos]
   );
 
-  // Emit smart architect advisory alerts when chaos or bottlenecks change
   const prevAlertRef = useRef<string>('');
   useEffect(() => {
     let key = 'ok';
@@ -79,7 +83,7 @@ export function App() {
       if (prevAlertRef.current !== key) {
         pushEvent(
           'critical',
-          'us-east-1 primary outage! Traffic rerouting automatically to cross-region failover.'
+          `${region} primary outage! Rerouting to Bedrock Cross-Region Inference.`
         );
       }
     } else if (metrics.throttleRate > 0.12) {
@@ -87,28 +91,28 @@ export function App() {
       if (prevAlertRef.current !== key) {
         pushEvent(
           'critical',
-          `LLM 429 rate-limit storm (${Math.round(metrics.throttleRate * 100)}%). Enable Prompt Cache or Smart Router!`
+          `Bedrock ThrottlingException 429 (${Math.round(metrics.throttleRate * 100)}%). Enable Prompt Cache or Prompt Router!`
         );
       }
-    } else if (chaos.semanticCacheBoost && metrics.monthlySavings > 500) {
+    } else if (chaos.promptCacheBoost && metrics.monthlySavings > 500) {
       key = 'cache-win';
       if (prevAlertRef.current !== key) {
         pushEvent(
           'success',
-          `Prompt & Semantic Cache active — saving ~$${metrics.monthlySavings.toLocaleString()}/mo in LLM spend.`
+          `Bedrock Prompt Caching + ElastiCache active — saving ~$${metrics.monthlySavings.toLocaleString()}/mo.`
         );
       }
-    } else if (chaos.smartRouterBoost) {
+    } else if (chaos.crossRegionRouter) {
       key = 'router-win';
       if (prevAlertRef.current !== key) {
         pushEvent(
           'success',
-          'Smart Router enabled — offloading 65% of simple queries to fast/low-cost model tier.'
+          'Bedrock Prompt Router active — offloading 65% of simple queries to Claude Haiku.'
         );
       }
     }
     prevAlertRef.current = key;
-  }, [chaos, metrics.throttleRate, metrics.monthlySavings, pushEvent]);
+  }, [chaos, metrics.throttleRate, metrics.monthlySavings, pushEvent, region]);
 
   const handleSelectBlueprint = useCallback(
     (id: string) => {
@@ -116,6 +120,7 @@ export function App() {
       if (!bp) return;
       setActiveBlueprintId(bp.id);
       setActiveBlueprintName(bp.name);
+      setRegion(bp.region);
       setBaseRps(bp.baseRps);
       setNodes(bp.nodes);
       setEdges(bp.edges);
@@ -124,7 +129,7 @@ export function App() {
       setPlaceModeType(null);
       setConnectMode(false);
       setConnectSourceId(null);
-      pushEvent('info', `Loaded blueprint: ${bp.name}`);
+      pushEvent('info', `Loaded AWS blueprint: ${bp.name}`);
     },
     [pushEvent]
   );
@@ -133,41 +138,76 @@ export function App() {
     (bp: Blueprint) => {
       setActiveBlueprintId(bp.id);
       setActiveBlueprintName(bp.name);
+      setRegion(bp.region);
       setBaseRps(bp.baseRps);
       setNodes(bp.nodes);
       setEdges(bp.edges);
       setChaos(DEFAULT_CHAOS);
       setSelectedNodeId(null);
-      pushEvent('success', `Imported "${bp.name}" (${bp.nodes.length} nodes, ${bp.edges.length} links).`);
+      setView('city');
+      pushEvent(
+        'success',
+        `Imported "${bp.name}" (${bp.nodes.length} AWS resources, ${bp.edges.length} links).`
+      );
     },
     [pushEvent]
   );
 
   const handleMoveNode = useCallback((nodeId: string, gx: number, gy: number) => {
-    setNodes((prev) =>
-      prev.map((n) => (n.id === nodeId ? { ...n, gx, gy } : n))
-    );
+    setNodes((prev) => prev.map((n) => (n.id === nodeId ? { ...n, gx, gy } : n)));
   }, []);
 
-  const handlePlaceNode = useCallback(
-    (gx: number, gy: number) => {
-      if (!placeModeType) return;
-      const spec = NODE_CATALOG[placeModeType];
+  const addNodeAt = useCallback(
+    (type: NodeType, gx: number, gy: number) => {
+      const spec = AWS_SERVICE_CATALOG[type];
       const newNode: CityNode = {
-        id: `node-${Date.now()}`,
-        type: placeModeType,
+        id: `aws-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+        type,
         label: spec.label,
-        sublabel: spec.shortDesc.split(' ')[0],
+        sublabel: spec.awsService,
         gx,
         gy,
-        config: { ...spec.defaultConfig },
+        config: { ...spec.defaultConfig, region },
       };
-      setNodes((prev) => [...prev, newNode]);
+
+      setNodes((prev) => {
+        // Auto-wire to nearest left-hand upstream node if one exists
+        const upstream = [...prev]
+          .filter((n) => n.gx < gx && n.type !== 'aurora' && n.type !== 'dynamodb' && n.type !== 's3')
+          .sort((a, b) => Math.hypot(gx - a.gx, gy - a.gy) - Math.hypot(gx - b.gx, gy - b.gy))[0];
+
+        if (upstream) {
+          setEdges((prevEdges) => [
+            ...prevEdges,
+            {
+              id: `e-${Date.now()}`,
+              from: upstream.id,
+              to: newNode.id,
+              kind:
+                type === 'bedrock_fallback'
+                  ? 'fallback'
+                  : type === 'opensearch' || type === 's3'
+                    ? 'rag'
+                    : 'primary',
+            },
+          ]);
+        }
+        return [...prev, newNode];
+      });
+
       setSelectedNodeId(newNode.id);
-      setPlaceModeType(null);
-      pushEvent('info', `Placed ${spec.label} at (${gx}, ${gy}). Use "Wire" to connect it.`);
+      pushEvent('info', `Added ${spec.label} at (${gx}, ${gy}).`);
     },
-    [placeModeType, pushEvent]
+    [pushEvent, region]
+  );
+
+  const handlePlaceNodeIn3D = useCallback(
+    (gx: number, gy: number) => {
+      if (!placeModeType) return;
+      addNodeAt(placeModeType, gx, gy);
+      setPlaceModeType(null);
+    },
+    [addNodeAt, placeModeType]
   );
 
   const handleSelectNode = useCallback(
@@ -193,9 +233,9 @@ export function App() {
             from: fromId,
             to: toId,
             kind:
-              target?.type === 'fallback'
+              target?.type === 'bedrock_fallback'
                 ? 'fallback'
-                : target?.type === 'vectordb'
+                : target?.type === 'opensearch' || target?.type === 's3'
                   ? 'rag'
                   : 'primary',
           },
@@ -203,7 +243,7 @@ export function App() {
       });
       setConnectSourceId(null);
       setConnectMode(false);
-      pushEvent('success', 'Wired new live data road between nodes.');
+      pushEvent('success', 'Wired new fiber link between AWS resources.');
     },
     [nodes, pushEvent]
   );
@@ -220,38 +260,100 @@ export function App() {
       setNodes((prev) => prev.filter((n) => n.id !== nodeId));
       setEdges((prev) => prev.filter((e) => e.from !== nodeId && e.to !== nodeId));
       setSelectedNodeId(null);
-      pushEvent('warn', 'Removed building from city.');
+      pushEvent('warn', 'Removed AWS resource from city.');
     },
     [pushEvent]
   );
+
+  const handleClearBoard = useCallback(() => {
+    setActiveBlueprintId('custom-sandbox');
+    setActiveBlueprintName('Custom AWS Stack');
+    setNodes([
+      {
+        id: 'r53-root',
+        type: 'users',
+        label: 'Route 53 Ingress',
+        sublabel: 'Amazon Route 53',
+        gx: 1,
+        gy: 4,
+        config: { ...AWS_SERVICE_CATALOG.users.defaultConfig },
+      },
+    ]);
+    setEdges([]);
+  }, []);
+
+  const handleChangePrimaryModel = useCallback((model: LLMModelId) => {
+    setNodes((prev) =>
+      prev.map((n) =>
+        n.type === 'bedrock'
+          ? { ...n, sublabel: `${region} · ${model}`, config: { ...n.config, model } }
+          : n
+      )
+    );
+  }, [region]);
 
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) ?? null,
     [nodes, selectedNodeId]
   );
 
+  if (view === 'studio') {
+    return (
+      <>
+        <LandingStudio
+          blueprints={BLUEPRINTS}
+          activeBlueprintId={activeBlueprintId}
+          nodes={nodes}
+          edges={edges}
+          baseRps={baseRps}
+          region={region}
+          onSelectBlueprint={handleSelectBlueprint}
+          onChangeBaseRps={setBaseRps}
+          onChangeRegion={setRegion}
+          onChangePrimaryModel={handleChangePrimaryModel}
+          onDropNewNode={addNodeAt}
+          onMoveNode={handleMoveNode}
+          onDeleteNode={handleDeleteNode}
+          onClearBoard={handleClearBoard}
+          onOpenImport={() => setModalMode('import')}
+          onLaunch3D={() => setView('city')}
+        />
+        {modalMode && (
+          <ImportModal
+            mode={modalMode}
+            activeNodes={nodes}
+            activeEdges={edges}
+            activeName={activeBlueprintName}
+            onClose={() => setModalMode(null)}
+            onImportBlueprint={handleImportBlueprint}
+          />
+        )}
+      </>
+    );
+  }
+
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#060a13]">
+    <div className="relative h-screen w-screen overflow-hidden bg-[#030711]">
       <TopHud
         blueprints={BLUEPRINTS}
         activeBlueprintId={activeBlueprintId}
         activeBlueprintName={activeBlueprintName}
         metrics={metrics}
         isPlaying={isPlaying}
+        onBackToStudio={() => setView('studio')}
         onSelectBlueprint={handleSelectBlueprint}
         onTogglePlay={() => setIsPlaying((p) => !p)}
         onOpenImport={() => setModalMode('import')}
         onOpenExport={() => setModalMode('export')}
       />
 
-      {/* Mode Banner */}
       {(placeModeType || connectMode) && (
         <div className="pointer-events-none fixed top-20 left-1/2 z-30 -translate-x-1/2 rounded-full border border-sky-400/50 bg-sky-950/90 px-4 py-1.5 text-xs font-semibold text-sky-200 shadow-lg backdrop-blur-md">
           {placeModeType
-            ? `Build Mode: Click any isometric grid tile to drop ${NODE_CATALOG[placeModeType].label}`
+            ? `Build Mode: Click any grid tile to drop ${AWS_SERVICE_CATALOG[placeModeType].label}`
             : connectSourceId
-              ? 'Wire Mode: Now click the destination building'
-              : 'Wire Mode: Click the source building'}
+              ? 'Wire Mode: Now click the destination AWS building'
+              : 'Wire Mode: Click the source AWS building'}
         </div>
       )}
 
@@ -266,7 +368,7 @@ export function App() {
         connectSourceId={connectSourceId}
         onSelectNode={handleSelectNode}
         onMoveNode={handleMoveNode}
-        onPlaceNode={handlePlaceNode}
+        onPlaceNode={handlePlaceNodeIn3D}
         onConnectNodes={handleConnectNodes}
       />
 

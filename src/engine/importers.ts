@@ -1,128 +1,138 @@
 import type { Blueprint, CityEdge, CityNode, NodeType } from '../types/city';
-import { NODE_CATALOG } from './models';
+import { AWS_SERVICE_CATALOG } from './models';
 
-export const SAMPLE_TERRAFORM = `# Paste any Terraform (.tf) file to turn it into a playable CloudCity
+export const SAMPLE_TERRAFORM = `# Paste any Terraform (.tf) file to launch a 3D AWS CloudCity
 resource "aws_cloudfront_distribution" "edge" {
   enabled = true
 }
 
-resource "aws_apigatewayv2_api" "claude_gateway" {
-  name          = "enterprise-ai-gateway"
+resource "aws_wafv2_web_acl" "edge_waf" {
+  name  = "prod-edge-waf"
+  scope = "CLOUDFRONT"
+}
+
+resource "aws_apigatewayv2_api" "bedrock_api" {
+  name          = "enterprise-bedrock-api"
   protocol_type = "HTTP"
 }
 
-resource "aws_bedrock_guardrail" "zdr_firewall" {
-  name = "hipaa-pii-guardrail"
+resource "aws_ecs_service" "gateway_fargate" {
+  name        = "bedrock-gateway-fargate"
+  launch_type = "FARGATE"
 }
 
-resource "aws_elasticache_cluster" "semantic_cache" {
-  cluster_id = "prompt-semantic-cache"
+resource "aws_bedrock_guardrail" "prod_guardrail" {
+  name = "bedrock-pii-guardrail"
+}
+
+resource "aws_elasticache_cluster" "redis_cache" {
+  cluster_id = "bedrock-redis-cache"
   engine     = "redis"
 }
 
-resource "aws_lambda_function" "agent_orchestrator" {
-  function_name = "strands-agent-core"
-  runtime       = "nodejs22.x"
+resource "aws_opensearchserverless_collection" "kb_vectors" {
+  name = "bedrock-knowledge-base"
+  type = "VECTORSEARCH"
 }
 
-resource "aws_opensearch_domain" "rag_vectors" {
-  domain_name = "legal-rag-knowledge"
+resource "aws_bedrock_inference_profile" "claude_sonnet" {
+  name = "us.anthropic.claude-sonnet-4"
 }
 
-resource "aws_bedrock_provisioned_model_throughput" "claude_sonnet" {
-  model_arn = "anthropic.claude-sonnet-4"
-}
-
-resource "aws_rds_cluster" "audit_aurora" {
-  cluster_identifier = "compliance-audit-aurora"
+resource "aws_rds_cluster" "aurora_audit" {
+  cluster_identifier = "aurora-audit-ledger"
   engine             = "aurora-postgresql"
 }`;
 
-export const SAMPLE_CDK = `// Paste any AWS CDK TypeScript/Python stack
-const api = new apigateway.RestApi(this, 'EnterpriseAIGateway');
-const cache = new elasticache.CfnCacheCluster(this, 'SemanticRedisCache');
-const orchestrator = new lambda.Function(this, 'AgentOrchestratorFn', {
-  runtime: lambda.Runtime.NODEJS_22_X,
-});
-const knowledgeBase = new opensearch.Domain(this, 'RagKnowledgeBase');
-const bedrockModel = new bedrock.FoundationModel(this, 'ClaudeSonnetEndpoint');
-const auditDb = new rds.DatabaseCluster(this, 'AuditLedgerAurora');`;
+export const SAMPLE_CDK = `// Paste any AWS CDK TypeScript or Python stack
+const cdn = new cloudfront.Distribution(this, 'GlobalCloudFront');
+const api = new apigateway.RestApi(this, 'EnterpriseBedrockAPI');
+const fargate = new ecs.FargateService(this, 'GatewayFargateService');
+const redis = new elasticache.CfnCacheCluster(this, 'ElastiCacheRedis');
+const vectors = new opensearch.Domain(this, 'OpenSearchKnowledgeBase');
+const model = new bedrock.FoundationModel(this, 'AmazonBedrockClaude');
+const db = new rds.DatabaseCluster(this, 'AuroraPostgreSQL');`;
 
 interface RawParsedResource {
   type: NodeType;
   label: string;
   sublabel: string;
-  rawKind: string;
 }
 
 function mapTerraformResource(tfType: string, name: string): RawParsedResource | null {
   const t = tfType.toLowerCase();
   const cleanName = name.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
-  if (t.includes('cloudfront')) return { type: 'cdn', label: cleanName, sublabel: tfType, rawKind: tfType };
-  if (t.includes('apigateway') || t.includes('api_gateway') || t.includes('lb') || t.includes('alb'))
-    return { type: 'apigw', label: cleanName, sublabel: tfType, rawKind: tfType };
-  if (t.includes('guardrail') || t.includes('waf'))
-    return { type: 'guardrail', label: cleanName, sublabel: tfType, rawKind: tfType };
-  if (t.includes('elasticache') || t.includes('redis') || t.includes('dax'))
-    return { type: 'cache', label: cleanName, sublabel: tfType, rawKind: tfType };
-  if (t.includes('bedrock_agent') || (t.includes('lambda') && name.toLowerCase().includes('agent')))
-    return { type: 'agent', label: cleanName, sublabel: tfType, rawKind: tfType };
+  if (t.includes('cloudfront')) return { type: 'cdn', label: cleanName, sublabel: 'Amazon CloudFront' };
+  if (t.includes('waf')) return { type: 'waf', label: cleanName, sublabel: 'AWS WAF' };
+  if (t.includes('apigateway') || t.includes('api_gateway') || t.includes('lb'))
+    return { type: 'apigw', label: cleanName, sublabel: 'Amazon API Gateway' };
+  if (t.includes('guardrail')) return { type: 'guardrail', label: cleanName, sublabel: 'Bedrock Guardrails' };
+  if (t.includes('elasticache') || t.includes('redis'))
+    return { type: 'cache', label: cleanName, sublabel: 'Amazon ElastiCache' };
+  if (t.includes('ecs') || t.includes('fargate') || t.includes('eks'))
+    return { type: 'ecs', label: cleanName, sublabel: 'Amazon ECS Fargate' };
+  if (t.includes('sqs')) return { type: 'sqs', label: cleanName, sublabel: 'Amazon SQS' };
   if (t.includes('bedrock') || t.includes('sagemaker'))
-    return { type: 'llm', label: cleanName, sublabel: 'Amazon Bedrock', rawKind: tfType };
-  if (t.includes('lambda') || t.includes('ecs') || t.includes('eks') || t.includes('instance'))
-    return { type: 'compute', label: cleanName, sublabel: tfType, rawKind: tfType };
-  if (t.includes('opensearch') || t.includes('pinecone') || t.includes('qdrant'))
-    return { type: 'vectordb', label: cleanName, sublabel: tfType, rawKind: tfType };
-  if (t.includes('rds') || t.includes('aurora') || t.includes('dynamodb') || t.includes('db_instance'))
-    return { type: 'database', label: cleanName, sublabel: tfType, rawKind: tfType };
+    return { type: 'bedrock', label: cleanName, sublabel: 'Amazon Bedrock' };
+  if (t.includes('lambda')) return { type: 'compute', label: cleanName, sublabel: 'AWS Lambda' };
+  if (t.includes('opensearch')) return { type: 'opensearch', label: cleanName, sublabel: 'OpenSearch Serverless' };
+  if (t.includes('dynamodb')) return { type: 'dynamodb', label: cleanName, sublabel: 'Amazon DynamoDB' };
+  if (t.includes('rds') || t.includes('aurora') || t.includes('db_instance'))
+    return { type: 'aurora', label: cleanName, sublabel: 'Amazon Aurora' };
+  if (t.includes('s3_bucket')) return { type: 's3', label: cleanName, sublabel: 'Amazon S3' };
   return null;
 }
 
 function mapCdkConstruct(construct: string, name: string): RawParsedResource | null {
   const c = construct.toLowerCase();
   if (c.includes('cloudfront') || c.includes('distribution'))
-    return { type: 'cdn', label: name, sublabel: construct, rawKind: construct };
+    return { type: 'cdn', label: name, sublabel: 'Amazon CloudFront' };
+  if (c.includes('waf')) return { type: 'waf', label: name, sublabel: 'AWS WAF' };
   if (c.includes('apigateway') || c.includes('restapi') || c.includes('httpapi'))
-    return { type: 'apigw', label: name, sublabel: construct, rawKind: construct };
-  if (c.includes('guardrail') || c.includes('waf'))
-    return { type: 'guardrail', label: name, sublabel: construct, rawKind: construct };
+    return { type: 'apigw', label: name, sublabel: 'Amazon API Gateway' };
+  if (c.includes('guardrail')) return { type: 'guardrail', label: name, sublabel: 'Bedrock Guardrails' };
   if (c.includes('elasticache') || c.includes('redis'))
-    return { type: 'cache', label: name, sublabel: construct, rawKind: construct };
-  if (c.includes('agent') || (c.includes('lambda') && name.toLowerCase().includes('agent')))
-    return { type: 'agent', label: name, sublabel: construct, rawKind: construct };
+    return { type: 'cache', label: name, sublabel: 'Amazon ElastiCache' };
+  if (c.includes('ecs') || c.includes('fargate'))
+    return { type: 'ecs', label: name, sublabel: 'Amazon ECS Fargate' };
+  if (c.includes('sqs') || c.includes('queue'))
+    return { type: 'sqs', label: name, sublabel: 'Amazon SQS' };
   if (c.includes('bedrock') || c.includes('foundationmodel'))
-    return { type: 'llm', label: name, sublabel: 'Amazon Bedrock', rawKind: construct };
-  if (c.includes('lambda') || c.includes('function') || c.includes('ecs') || c.includes('fargate'))
-    return { type: 'compute', label: name, sublabel: construct, rawKind: construct };
-  if (c.includes('opensearch') || c.includes('vector'))
-    return { type: 'vectordb', label: name, sublabel: construct, rawKind: construct };
-  if (c.includes('rds') || c.includes('database') || c.includes('dynamodb') || c.includes('table'))
-    return { type: 'database', label: name, sublabel: construct, rawKind: construct };
+    return { type: 'bedrock', label: name, sublabel: 'Amazon Bedrock' };
+  if (c.includes('lambda') || c.includes('function'))
+    return { type: 'compute', label: name, sublabel: 'AWS Lambda' };
+  if (c.includes('opensearch')) return { type: 'opensearch', label: name, sublabel: 'OpenSearch Serverless' };
+  if (c.includes('dynamodb') || c.includes('table'))
+    return { type: 'dynamodb', label: name, sublabel: 'Amazon DynamoDB' };
+  if (c.includes('rds') || c.includes('database'))
+    return { type: 'aurora', label: name, sublabel: 'Amazon Aurora' };
+  if (c.includes('s3') || c.includes('bucket'))
+    return { type: 's3', label: name, sublabel: 'Amazon S3' };
   return null;
 }
 
 const TIER_COLUMN: Record<NodeType, number> = {
   users: 1,
   cdn: 2,
-  apigw: 3,
-  guardrail: 5,
-  cache: 5,
-  compute: 6,
-  agent: 6,
-  vectordb: 8,
-  database: 8,
-  llm: 9,
-  fallback: 11,
+  waf: 3,
+  apigw: 4,
+  ecs: 5,
+  compute: 5,
+  guardrail: 6,
+  cache: 6,
+  sqs: 6,
+  opensearch: 8,
+  dynamodb: 8,
+  aurora: 8,
+  s3: 8,
+  bedrock: 9,
+  bedrock_fallback: 11,
 };
 
-/**
- * Parses Terraform (.tf), AWS CDK (.ts/.py), or CloudCity JSON into a playable Blueprint.
- */
-export function parseInfrastructureToBlueprint(input: string, title = 'Imported Architecture'): Blueprint {
+export function parseInfrastructureToBlueprint(input: string, title = 'Imported AWS Stack'): Blueprint {
   const trimmed = input.trim();
 
-  // 1. Direct CloudCity JSON import (from CLI scanner or export)
   if (trimmed.startsWith('{')) {
     try {
       const parsed = JSON.parse(trimmed);
@@ -130,21 +140,21 @@ export function parseInfrastructureToBlueprint(input: string, title = 'Imported 
         return {
           id: `imported-${Date.now()}`,
           name: parsed.name || title,
-          tagline: parsed.tagline || 'Imported from CloudCity JSON / AWS Scanner',
-          badge: parsed.badge || 'Imported',
-          baseRps: parsed.baseRps || 30,
+          tagline: parsed.tagline || 'Imported from CloudCity JSON / Local AWS Scanner',
+          badge: parsed.badge || 'AWS Import',
+          region: parsed.region || 'us-east-1',
+          baseRps: parsed.baseRps || 8,
           nodes: parsed.nodes,
           edges: parsed.edges,
         };
       }
     } catch {
-      // fall through to IaC parsers
+      // fall through
     }
   }
 
   const found: RawParsedResource[] = [];
 
-  // 2. Terraform resource blocks
   const tfRegex = /resource\s+"([^"]+)"\s+"([^"]+)"/g;
   let match: RegExpExecArray | null;
   while ((match = tfRegex.exec(trimmed)) !== null) {
@@ -152,7 +162,6 @@ export function parseInfrastructureToBlueprint(input: string, title = 'Imported 
     if (mapped) found.push(mapped);
   }
 
-  // 3. AWS CDK constructs (TS: new foo.Bar(this, 'Name') or Python: foo.Bar(self, "Name"))
   if (found.length === 0) {
     const cdkRegex = /(?:new\s+)?([a-zA-Z0-9_]+\.[a-zA-Z0-9_]+)\s*\(\s*(?:this|self)\s*,\s*['"]([^'"]+)['"]/g;
     while ((match = cdkRegex.exec(trimmed)) !== null) {
@@ -163,20 +172,19 @@ export function parseInfrastructureToBlueprint(input: string, title = 'Imported 
 
   if (found.length === 0) {
     throw new Error(
-      'No recognized Terraform resources, CDK constructs, or CloudCity JSON found. Try one of the sample templates!'
+      'No recognized AWS Terraform resources, CDK constructs, or CloudCity JSON found. Try one of the sample templates!'
     );
   }
 
-  // Build nodes with automatic isometric tier layout
   const nodes: CityNode[] = [
     {
-      id: 'imp-users',
+      id: 'imp-r53',
       type: 'users',
-      label: 'Incoming Traffic',
+      label: 'Route 53 Ingress',
       sublabel: 'Simulated Load',
       gx: 1,
       gy: 4,
-      config: { ...NODE_CATALOG.users.defaultConfig },
+      config: { ...AWS_SERVICE_CATALOG.users.defaultConfig },
     },
   ];
 
@@ -194,76 +202,74 @@ export function parseInfrastructureToBlueprint(input: string, title = 'Imported 
       sublabel: res.sublabel,
       gx: col,
       gy,
-      config: { ...NODE_CATALOG[res.type].defaultConfig },
+      config: { ...AWS_SERVICE_CATALOG[res.type].defaultConfig },
     });
   });
 
-  // Auto-add failover LLM if an LLM exists but no fallback exists
-  const llmNode = nodes.find((n) => n.type === 'llm');
-  if (llmNode && !nodes.some((n) => n.type === 'fallback')) {
+  const bedrockNode = nodes.find((n) => n.type === 'bedrock');
+  if (bedrockNode && !nodes.some((n) => n.type === 'bedrock_fallback')) {
     nodes.push({
       id: 'imp-fallback',
-      type: 'fallback',
-      label: 'Cross-Region Failover',
-      sublabel: 'Auto-Added Resilience',
+      type: 'bedrock_fallback',
+      label: 'Bedrock Cross-Region',
+      sublabel: 'us-west-2 Failover',
       gx: 11,
-      gy: Math.min(7, llmNode.gy + 1),
-      config: { ...NODE_CATALOG.fallback.defaultConfig },
+      gy: Math.max(1, bedrockNode.gy - 1),
+      config: { ...AWS_SERVICE_CATALOG.bedrock_fallback.defaultConfig },
     });
   }
 
-  // Infer directed edges across tiers
   const edges: CityEdge[] = [];
   const byTier = [...nodes].sort((a, b) => a.gx - b.gx);
   const tiers = Array.from(new Set(byTier.map((n) => n.gx))).sort((a, b) => a - b);
 
   let edgeIdx = 1;
   for (let i = 0; i < tiers.length - 1; i++) {
-    const currTier = byTier.filter((n) => n.gx === tiers[i] && n.type !== 'fallback');
-    const nextTier = byTier.filter((n) => n.gx === tiers[i + 1] && n.type !== 'fallback');
+    const currTier = byTier.filter((n) => n.gx === tiers[i] && n.type !== 'bedrock_fallback');
+    const nextTier = byTier.filter((n) => n.gx === tiers[i + 1] && n.type !== 'bedrock_fallback');
     for (const src of currTier) {
       for (const dst of nextTier) {
-        if (src.type === 'database' || src.type === 'vectordb') continue;
+        if (src.type === 'aurora' || src.type === 'dynamodb' || src.type === 's3') continue;
         edges.push({
           id: `ie-${edgeIdx++}`,
           from: src.id,
           to: dst.id,
-          kind: dst.type === 'vectordb' ? 'rag' : dst.type === 'database' ? 'audit' : 'primary',
+          kind:
+            dst.type === 'opensearch' || dst.type === 's3'
+              ? 'rag'
+              : dst.type === 'aurora' || dst.type === 'dynamodb'
+                ? 'audit'
+                : 'primary',
         });
       }
     }
   }
 
-  // Connect LLM to fallback
-  const fbNode = nodes.find((n) => n.type === 'fallback');
-  if (llmNode && fbNode) {
+  const fbNode = nodes.find((n) => n.type === 'bedrock_fallback');
+  if (bedrockNode && fbNode) {
     edges.push({
       id: `ie-${edgeIdx++}`,
-      from: llmNode.id,
+      from: bedrockNode.id,
       to: fbNode.id,
       kind: 'fallback',
-      label: 'Failover',
     });
   }
 
   return {
     id: `imported-${Date.now()}`,
     name: title,
-    tagline: `Parsed ${found.length} infrastructure resources into a live simulation`,
+    tagline: `Parsed ${found.length} AWS resources into a live 3D simulation`,
     badge: 'IaC Import',
-    baseRps: 28,
+    region: 'us-east-1',
+    baseRps: 6,
     nodes,
     edges,
   };
 }
 
-/**
- * Generates clean starter Terraform HCL from the current CloudCity architecture.
- */
 export function exportBlueprintToTerraform(nodes: CityNode[], name: string): string {
   const lines: string[] = [
-    `# Generated by CloudCity — ${name}`,
-    `# https://github.com/gabeburger/cloudcity`,
+    `# Generated locally by CloudCity — ${name}`,
     ``,
     `terraform {`,
     `  required_providers {`,
@@ -281,28 +287,42 @@ export function exportBlueprintToTerraform(nodes: CityNode[], name: string): str
       case 'cdn':
         lines.push(`resource "aws_cloudfront_distribution" "${slug}" {\n  enabled = true\n  comment = "${n.label}"\n}\n`);
         break;
+      case 'waf':
+        lines.push(`resource "aws_wafv2_web_acl" "${slug}" {\n  name  = "${slug}"\n  scope = "REGIONAL"\n}\n`);
+        break;
       case 'apigw':
         lines.push(`resource "aws_apigatewayv2_api" "${slug}" {\n  name          = "${slug}"\n  protocol_type = "HTTP"\n}\n`);
         break;
       case 'guardrail':
-        lines.push(`resource "aws_bedrock_guardrail" "${slug}" {\n  name                      = "${slug}"\n  blocked_input_messaging   = "Blocked by CloudCity ZDR Policy"\n  blocked_outputs_messaging = "Redacted"\n}\n`);
+        lines.push(`resource "aws_bedrock_guardrail" "${slug}" {\n  name                      = "${slug}"\n  blocked_input_messaging   = "Blocked by Bedrock Guardrail"\n  blocked_outputs_messaging = "Redacted"\n}\n`);
         break;
       case 'cache':
         lines.push(`resource "aws_elasticache_cluster" "${slug}" {\n  cluster_id = "${slug}"\n  engine     = "redis"\n  node_type  = "cache.r7g.large"\n}\n`);
         break;
       case 'compute':
-      case 'agent':
         lines.push(`resource "aws_lambda_function" "${slug}" {\n  function_name = "${slug}"\n  runtime       = "nodejs22.x"\n  handler       = "index.handler"\n}\n`);
         break;
-      case 'vectordb':
+      case 'ecs':
+        lines.push(`resource "aws_ecs_service" "${slug}" {\n  name        = "${slug}"\n  launch_type = "FARGATE"\n}\n`);
+        break;
+      case 'sqs':
+        lines.push(`resource "aws_sqs_queue" "${slug}" {\n  name = "${slug}"\n}\n`);
+        break;
+      case 'opensearch':
         lines.push(`resource "aws_opensearchserverless_collection" "${slug}" {\n  name = "${slug}"\n  type = "VECTORSEARCH"\n}\n`);
         break;
-      case 'database':
+      case 'dynamodb':
+        lines.push(`resource "aws_dynamodb_table" "${slug}" {\n  name         = "${slug}"\n  billing_mode = "PAY_PER_REQUEST"\n}\n`);
+        break;
+      case 'aurora':
         lines.push(`resource "aws_rds_cluster" "${slug}" {\n  cluster_identifier = "${slug}"\n  engine             = "aurora-postgresql"\n}\n`);
         break;
-      case 'llm':
-      case 'fallback':
-        lines.push(`# LLM Endpoint: ${n.label} (${n.config.model ?? 'claude-sonnet'} · TPM Limit: ${(n.config.tpmLimit ?? 800000).toLocaleString()})\nresource "aws_bedrock_inference_profile" "${slug}" {\n  name = "${slug}"\n}\n`);
+      case 's3':
+        lines.push(`resource "aws_s3_bucket" "${slug}" {\n  bucket = "${slug}"\n}\n`);
+        break;
+      case 'bedrock':
+      case 'bedrock_fallback':
+        lines.push(`# Amazon Bedrock (${n.config.model ?? 'claude-sonnet'} · TPM Limit: ${(n.config.tpmLimit ?? 750000).toLocaleString()})\nresource "aws_bedrock_inference_profile" "${slug}" {\n  name = "${slug}"\n}\n`);
         break;
     }
   }

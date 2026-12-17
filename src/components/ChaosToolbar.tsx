@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Cpu,
   Flame,
   GitBranch,
   Link2,
@@ -13,7 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { ChaosState, NodeType } from '../types/city';
-import { NODE_CATALOG } from '../engine/models';
+import { AWS_SERVICE_CATALOG } from '../engine/models';
 
 interface ChaosToolbarProps {
   chaos: ChaosState;
@@ -27,15 +26,19 @@ interface ChaosToolbarProps {
 
 const BUILD_TYPES: NodeType[] = [
   'cdn',
+  'waf',
   'apigw',
-  'guardrail',
-  'cache',
+  'ecs',
   'compute',
-  'agent',
-  'vectordb',
-  'llm',
-  'fallback',
-  'database',
+  'sqs',
+  'cache',
+  'guardrail',
+  'opensearch',
+  'bedrock',
+  'bedrock_fallback',
+  'dynamodb',
+  'aurora',
+  's3',
 ];
 
 export const ChaosToolbar: React.FC<ChaosToolbarProps> = ({
@@ -55,29 +58,25 @@ export const ChaosToolbar: React.FC<ChaosToolbarProps> = ({
 
   return (
     <div className="pointer-events-none fixed bottom-4 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2.5 px-4">
-      {/* Build Palette Drawer */}
       {buildTrayOpen && (
-        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-sky-500/35 bg-slate-950/92 px-3 py-2 shadow-2xl backdrop-blur-xl">
+        <div className="pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-sky-500/35 bg-slate-950/92 px-3 py-2 shadow-2xl backdrop-blur-xl">
           <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-sky-400">
-            Click tile to place:
+            Drop AWS Service:
           </span>
           {BUILD_TYPES.map((t) => {
-            const item = NODE_CATALOG[t];
+            const item = AWS_SERVICE_CATALOG[t];
             const active = placeModeType === t;
             return (
               <button
                 key={t}
                 onClick={() => onSelectPlaceType(active ? null : t)}
-                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
                   active
                     ? 'border-sky-400 bg-sky-500/25 text-white shadow-inner'
                     : 'border-slate-700/80 bg-slate-900/90 text-slate-300 hover:border-slate-500 hover:text-white'
                 }`}
               >
-                <span
-                  className="h-2.5 w-2.5 rounded-sm"
-                  style={{ backgroundColor: item.color }}
-                />
+                <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: item.color }} />
                 {item.label}
               </button>
             );
@@ -94,9 +93,7 @@ export const ChaosToolbar: React.FC<ChaosToolbarProps> = ({
         </div>
       )}
 
-      {/* Main Control Deck */}
       <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-slate-700/70 bg-slate-950/88 px-3.5 py-2.5 shadow-2xl backdrop-blur-xl">
-        {/* Traffic Multiplier Slider */}
         <div className="flex items-center gap-2.5 pr-2">
           <div className="leading-tight">
             <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
@@ -121,7 +118,6 @@ export const ChaosToolbar: React.FC<ChaosToolbarProps> = ({
 
         <div className="h-6 w-px bg-slate-800" />
 
-        {/* Chaos Buttons */}
         <button
           onClick={() =>
             onChangeChaos({
@@ -148,7 +144,7 @@ export const ChaosToolbar: React.FC<ChaosToolbarProps> = ({
           }`}
         >
           <Zap className="h-3.5 w-3.5 text-rose-400" />
-          429 Quota Storm
+          Bedrock 429 Storm
         </button>
 
         <button
@@ -164,49 +160,47 @@ export const ChaosToolbar: React.FC<ChaosToolbarProps> = ({
         </button>
 
         <button
-          onClick={() => toggle('promptInjectionWave')}
+          onClick={() => toggle('wafAttackWave')}
           className={`hidden items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition lg:flex ${
-            chaos.promptInjectionWave
+            chaos.wafAttackWave
               ? 'border-pink-500 bg-pink-500/25 text-pink-200'
               : 'border-slate-700/80 bg-slate-900/90 text-slate-200 hover:border-pink-500/60'
           }`}
         >
           <ShieldAlert className="h-3.5 w-3.5 text-pink-400" />
-          Attack Wave
+          DDoS / Injection
         </button>
 
         <div className="h-6 w-px bg-slate-800" />
 
-        {/* Optimization Buttons */}
         <button
-          onClick={() => toggle('semanticCacheBoost')}
+          onClick={() => toggle('promptCacheBoost')}
           className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
-            chaos.semanticCacheBoost
+            chaos.promptCacheBoost
               ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200 shadow-lg shadow-cyan-500/20'
               : 'border-slate-700/80 bg-slate-900/90 text-slate-200 hover:border-cyan-400/60'
           }`}
-          title="Boost Semantic Cache + Prompt Caching across LLMs"
+          title="Enable Bedrock Prompt Caching + ElastiCache Redis optimization"
         >
           <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
-          Prompt Cache
+          Bedrock Prompt Cache
         </button>
 
         <button
-          onClick={() => toggle('smartRouterBoost')}
+          onClick={() => toggle('crossRegionRouter')}
           className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
-            chaos.smartRouterBoost
+            chaos.crossRegionRouter
               ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200 shadow-lg shadow-emerald-500/20'
               : 'border-slate-700/80 bg-slate-900/90 text-slate-200 hover:border-emerald-400/60'
           }`}
-          title="Route 65% of simple queries to fast/cheap failover model tier"
+          title="Enable Bedrock Intelligent Prompt Routing (offload 65% to Haiku / Cross-Region)"
         >
           <GitBranch className="h-3.5 w-3.5 text-emerald-400" />
-          Smart Router
+          Prompt Router
         </button>
 
         <div className="h-6 w-px bg-slate-800" />
 
-        {/* Sandbox Build & Connect */}
         <button
           onClick={() => {
             const next = !buildTrayOpen;
@@ -220,7 +214,7 @@ export const ChaosToolbar: React.FC<ChaosToolbarProps> = ({
           }`}
         >
           <Plus className="h-3.5 w-3.5 text-sky-400" />
-          Build
+          Add AWS
         </button>
 
         <button
@@ -230,7 +224,6 @@ export const ChaosToolbar: React.FC<ChaosToolbarProps> = ({
               ? 'border-indigo-400 bg-indigo-500/25 text-indigo-200'
               : 'border-slate-700/80 bg-slate-900/90 text-slate-200 hover:border-indigo-400/60'
           }`}
-          title="Click two buildings to connect them with a data road"
         >
           <Link2 className="h-3.5 w-3.5 text-indigo-400" />
           Wire
@@ -239,7 +232,7 @@ export const ChaosToolbar: React.FC<ChaosToolbarProps> = ({
         <button
           onClick={onResetChaos}
           className="rounded-xl border border-slate-800 bg-slate-900/80 p-1.5 text-slate-400 transition hover:border-slate-600 hover:text-white"
-          title="Reset all chaos toggles"
+          title="Reset chaos controls"
         >
           <RotateCcw className="h-3.5 w-3.5" />
         </button>

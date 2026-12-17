@@ -13,7 +13,7 @@ import type {
   NodeRuntimeState,
   SimEvent,
 } from '../types/city';
-import { LLM_MODELS, NODE_CATALOG } from '../engine/models';
+import { AWS_SERVICE_CATALOG, BEDROCK_MODELS } from '../engine/models';
 
 interface InspectorPanelProps {
   selectedNode: CityNode | null;
@@ -34,19 +34,18 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 }) => {
   return (
     <aside className="pointer-events-none fixed top-20 right-4 bottom-24 z-20 flex w-80 flex-col justify-between gap-3">
-      {/* Node Inspector Card */}
       {selectedNode ? (
         <div className="pointer-events-auto flex max-h-[62%] flex-col overflow-hidden rounded-2xl border border-slate-700/70 bg-slate-950/90 shadow-2xl backdrop-blur-xl">
           <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
             <div className="flex items-center gap-2.5">
               <span
                 className="h-3 w-3 rounded-sm"
-                style={{ backgroundColor: NODE_CATALOG[selectedNode.type].color }}
+                style={{ backgroundColor: AWS_SERVICE_CATALOG[selectedNode.type].color }}
               />
               <div>
                 <h3 className="text-sm font-bold text-white">{selectedNode.label}</h3>
                 <p className="text-[11px] text-slate-400">
-                  {selectedNode.sublabel || NODE_CATALOG[selectedNode.type].label}
+                  {selectedNode.sublabel || AWS_SERVICE_CATALOG[selectedNode.type].awsService}
                 </p>
               </div>
             </div>
@@ -59,7 +58,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </div>
 
           <div className="flex-1 space-y-3.5 overflow-y-auto p-4 text-xs">
-            {/* Live Runtime Metrics Grid */}
             {runtimeState && (
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-2.5">
@@ -97,12 +95,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
             )}
 
-            {/* LLM-Specific Controls */}
-            {(selectedNode.type === 'llm' || selectedNode.type === 'fallback') && (
+            {(selectedNode.type === 'bedrock' || selectedNode.type === 'bedrock_fallback') && (
               <div className="space-y-3 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3">
                 <div>
                   <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                    Frontier Model
+                    Amazon Bedrock Model
                   </label>
                   <select
                     value={selectedNode.config.model ?? 'claude-sonnet'}
@@ -114,7 +111,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     }
                     className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-amber-400"
                   >
-                    {Object.values(LLM_MODELS).map((m) => (
+                    {Object.values(BEDROCK_MODELS).map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name} (${m.inputPer1M}/${m.outputPer1M} per 1M)
                       </option>
@@ -124,9 +121,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
                 <div>
                   <div className="mb-1 flex justify-between text-[10px] uppercase text-slate-400">
-                    <span>TPM Quota Limit</span>
+                    <span>Bedrock TPM Quota</span>
                     <span className="font-mono text-slate-200">
-                      {((selectedNode.config.tpmLimit ?? 800_000) / 1000).toFixed(0)}K TPM
+                      {((selectedNode.config.tpmLimit ?? 750_000) / 1000).toFixed(0)}K TPM
                     </span>
                   </div>
                   <input
@@ -134,7 +131,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     min={200_000}
                     max={4_000_000}
                     step={100_000}
-                    value={selectedNode.config.tpmLimit ?? 800_000}
+                    value={selectedNode.config.tpmLimit ?? 750_000}
                     onChange={(e) =>
                       onUpdateNode(selectedNode.id, (n) => ({
                         ...n,
@@ -147,7 +144,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
                 <label className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-2">
                   <span className="text-xs font-medium text-slate-200">
-                    Prompt Caching (up to 90% off input)
+                    Bedrock Prompt Caching (90% off input)
                   </span>
                   <input
                     type="checkbox"
@@ -164,7 +161,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
             )}
 
-            {/* Cache-Specific Controls */}
             {(selectedNode.type === 'cache' || selectedNode.type === 'cdn') && (
               <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-3">
                 <div className="mb-1 flex justify-between text-[10px] uppercase text-cyan-300">
@@ -190,9 +186,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
             )}
 
-            {/* Infra Capacity Control */}
-            {selectedNode.type !== 'llm' &&
-              selectedNode.type !== 'fallback' &&
+            {selectedNode.type !== 'bedrock' &&
+              selectedNode.type !== 'bedrock_fallback' &&
               selectedNode.type !== 'users' && (
                 <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
                   <div className="mb-1 flex justify-between text-[10px] uppercase text-slate-400">
@@ -218,7 +213,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </div>
               )}
 
-            {/* Node Actions */}
             <div className="flex items-center gap-2 pt-1">
               <button
                 onClick={() =>
@@ -234,14 +228,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 }`}
               >
                 <Power className="h-3.5 w-3.5" />
-                {selectedNode.config.offline ? 'Revive Node' : 'Kill Node'}
+                {selectedNode.config.offline ? 'Revive Service' : 'Kill Service'}
               </button>
 
               {selectedNode.type !== 'users' && (
                 <button
                   onClick={() => onDeleteNode(selectedNode.id)}
                   className="flex items-center justify-center rounded-xl border border-slate-700 bg-slate-900 p-2 text-slate-400 transition hover:border-rose-500/50 hover:text-rose-400"
-                  title="Delete building"
+                  title="Delete AWS resource"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -252,16 +246,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       ) : (
         <div className="pointer-events-auto rounded-2xl border border-slate-800/80 bg-slate-950/75 px-3.5 py-2.5 text-xs text-slate-400 backdrop-blur-md">
           <strong className="text-slate-200">Tip:</strong> Drag anywhere to rotate 360° in 3D,
-          scroll to zoom, or click any building to inspect &amp; swap models.
+          scroll to zoom, or click any AWS building to inspect &amp; swap Bedrock models.
         </div>
       )}
 
-      {/* Live Incident & Architect Advisory Feed */}
       <div className="pointer-events-auto flex max-h-48 flex-col overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-950/85 shadow-xl backdrop-blur-xl">
         <div className="flex items-center justify-between border-b border-slate-800/80 px-3.5 py-2">
           <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-300">
             <Terminal className="h-3.5 w-3.5 text-sky-400" />
-            Live Telemetry Feed
+            CloudWatch Telemetry
           </div>
           <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
         </div>

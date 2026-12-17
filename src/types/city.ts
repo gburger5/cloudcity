@@ -1,62 +1,48 @@
 export type NodeType =
   | 'users'
   | 'cdn'
+  | 'waf'
   | 'apigw'
-  | 'guardrail'
   | 'cache'
   | 'compute'
-  | 'agent'
-  | 'llm'
-  | 'vectordb'
-  | 'database'
-  | 'fallback';
+  | 'ecs'
+  | 'sqs'
+  | 'guardrail'
+  | 'bedrock'
+  | 'bedrock_fallback'
+  | 'opensearch'
+  | 'dynamodb'
+  | 'aurora'
+  | 's3';
 
 export type LLMModelId =
   | 'claude-opus'
   | 'claude-sonnet'
   | 'claude-haiku'
-  | 'gpt-4o'
-  | 'gpt-4o-mini'
-  | 'gemini-pro'
-  | 'gemini-flash';
+  | 'nova-pro'
+  | 'nova-lite';
 
 export interface CityNode {
   id: string;
   type: NodeType;
   label: string;
   sublabel?: string;
-  /** Grid coordinates in isometric space (0..11) */
   gx: number;
   gy: number;
-  /** Node-specific configuration */
   config: {
     model?: LLMModelId;
-    provider?: 'Bedrock' | 'Anthropic' | 'OpenAI' | 'Vertex' | 'AWS' | 'Multi-Cloud';
-    /** Max Requests Per Second before saturation (for infra) */
     maxRps?: number;
-    /** Tokens Per Minute limit (for LLM nodes) */
     tpmLimit?: number;
-    /** Average input tokens per request */
     avgInputTokens?: number;
-    /** Average output tokens per request */
     avgOutputTokens?: number;
-    /** Cache hit ratio (0..0.95) for cache nodes or prompt caching */
     cacheHitRate?: number;
-    /** Prompt caching enabled on LLM node */
     promptCaching?: boolean;
-    /** Block rate (0..0.2) for guardrails (PII / prompt injection) */
     blockRate?: number;
-    /** Base latency in ms */
     baseLatencyMs?: number;
-    /** Base fixed monthly infra cost ($) */
     baseMonthlyCost?: number;
-    /** Whether node is manually killed/offline */
     offline?: boolean;
-    /** Whether node is a failover target */
     isFallback?: boolean;
-    /** Smart routing enabled (routes 70% to fast/cheap tier) */
     smartRouting?: boolean;
-    /** Region tag */
     region?: string;
   };
 }
@@ -74,6 +60,7 @@ export interface Blueprint {
   name: string;
   tagline: string;
   badge: string;
+  region: string;
   baseRps: number;
   nodes: CityNode[];
   edges: CityEdge[];
@@ -83,11 +70,11 @@ export interface NodeRuntimeState {
   nodeId: string;
   rps: number;
   tpm: number;
-  utilization: number; // 0..1.5+
+  utilization: number;
   latencyMs: number;
-  errorRate: number; // 0..1
-  throttledRate: number; // 0..1 (429s)
-  cacheHitRate: number; // 0..1
+  errorRate: number;
+  throttledRate: number;
+  cacheHitRate: number;
   monthlyCost: number;
   status: 'healthy' | 'warning' | 'critical' | 'offline' | 'standby';
 }
@@ -106,20 +93,8 @@ export interface SimMetrics {
   baselineMonthlyCost: number;
   monthlySavings: number;
   blockedThreatsPerMin: number;
-  healthScore: number; // 0..100
+  healthScore: number;
   nodeStates: Record<string, NodeRuntimeState>;
-}
-
-export type PacketKind = 'normal' | 'token' | 'cache-hit' | 'error' | 'blocked' | 'failover';
-
-export interface Packet {
-  id: number;
-  edgeId: string;
-  fromId: string;
-  toId: string;
-  progress: number; // 0..1
-  speed: number;
-  kind: PacketKind;
 }
 
 export interface SimEvent {
@@ -130,10 +105,10 @@ export interface SimEvent {
 }
 
 export interface ChaosState {
-  trafficMultiplier: number; // 0.5 .. 20
+  trafficMultiplier: number;
   quotaStorm: boolean;
   primaryOutage: boolean;
-  semanticCacheBoost: boolean;
-  smartRouterBoost: boolean;
-  promptInjectionWave: boolean;
+  promptCacheBoost: boolean;
+  crossRegionRouter: boolean;
+  wafAttackWave: boolean;
 }
