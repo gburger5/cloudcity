@@ -6,7 +6,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { Camera, Compass, Rotate3d } from 'lucide-react';
+import { Camera, Compass, Moon, Rotate3d, Sun, Sunset } from 'lucide-react';
 import type {
   CityEdge,
   CityNode,
@@ -15,7 +15,10 @@ import type {
   SimMetrics,
 } from '../types/city';
 import { AWS_SERVICE_CATALOG, BEDROCK_MODELS } from '../engine/models';
-import { createBuildingFacadeTexture, createCityFloorTexture } from '../engine/textures';
+import {
+  createBuildingFacadeTexture,
+  createCityDioramaGroundTexture,
+} from '../engine/textures';
 
 interface City3DCanvasProps {
   nodes: CityNode[];
@@ -32,11 +35,13 @@ interface City3DCanvasProps {
   onConnectNodes: (fromId: string, toId: string) => void;
 }
 
+type LightingTheme = 'dusk' | 'daylight' | 'night';
+
 interface LabelProjection {
   id: string;
   label: string;
-  sublabel: string;
   cost: string;
+  color: string;
   alertText: string | null;
   alertClass: string;
   x: number;
@@ -100,7 +105,6 @@ function formatMoney(cost: number): string {
   return `$${Math.round(cost)}/mo`;
 }
 
-// Cache procedural textures per accent hex
 const facadeCache = new Map<string, { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture }>();
 function getFacade(hex: string) {
   let entry = facadeCache.get(hex);
@@ -111,7 +115,74 @@ function getFacade(hex: string) {
   return entry;
 }
 
-function buildGodTierBuilding(node: CityNode): BuildingHandle {
+/** Adds realistic rooftop HVAC units, parapet, and comms mast to skyscrapers */
+function addRooftopDetails(
+  group: THREE.Group,
+  topY: number,
+  width: number,
+  metalMat: THREE.Material,
+  darkMat: THREE.Material,
+  beaconMat: THREE.Material,
+  accentMeshes: THREE.Mesh[]
+) {
+  // Recessed penthouse mechanical housing
+  const hvac = new THREE.Mesh(
+    new THREE.BoxGeometry(width * 0.45, 0.24, width * 0.35),
+    metalMat
+  );
+  hvac.position.set(-width * 0.14, topY + 0.12, -width * 0.1);
+  hvac.castShadow = true;
+  group.add(hvac);
+
+  // Cooling unit cylinder
+  const chiller = new THREE.Mesh(
+    new THREE.CylinderGeometry(width * 0.12, width * 0.12, 0.18, 12),
+    darkMat
+  );
+  chiller.position.set(width * 0.2, topY + 0.09, width * 0.14);
+  group.add(chiller);
+
+  // Slender comms spire + aviation tip beacon
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.032, 0.65, 8), metalMat);
+  mast.position.set(width * 0.24, topY + 0.32, -width * 0.2);
+  group.add(mast);
+
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), beaconMat);
+  tip.position.set(width * 0.24, topY + 0.66, -width * 0.2);
+  group.add(tip);
+  accentMeshes.push(tip);
+}
+
+/** Builds a stylized architectural courtyard tree for realistic diorama scale */
+function buildArchitecturalTree(x: number, z: number): THREE.Group {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.045, 0.065, 0.35, 6),
+    new THREE.MeshStandardMaterial({ color: 0x3b2f2f, roughness: 0.9 })
+  );
+  trunk.position.y = 0.18;
+  g.add(trunk);
+
+  const foliage = new THREE.Mesh(
+    new THREE.ConeGeometry(0.28, 0.72, 7),
+    new THREE.MeshStandardMaterial({ color: 0x164e3f, roughness: 0.75, metalness: 0.05 })
+  );
+  foliage.position.y = 0.62;
+  foliage.castShadow = true;
+  g.add(foliage);
+
+  const planter = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.1, 0.42),
+    new THREE.MeshStandardMaterial({ color: 0x263248, roughness: 0.7 })
+  );
+  planter.position.y = 0.05;
+  g.add(planter);
+
+  g.position.set(x, 0, z);
+  return g;
+}
+
+function buildArchitecturalBuilding(node: CityNode): BuildingHandle {
   const group = new THREE.Group();
   group.userData.nodeId = node.id;
 
@@ -124,72 +195,81 @@ function buildGodTierBuilding(node: CityNode): BuildingHandle {
   const baseColor = new THREE.Color(hexColor);
   const facade = getFacade(hexColor);
 
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: 0x243044,
+    metalness: 0.25,
+    roughness: 0.68,
+  });
+
   const titaniumMat = new THREE.MeshStandardMaterial({
-    color: 0x161f33,
-    metalness: 0.85,
-    roughness: 0.24,
+    color: 0x334155,
+    metalness: 0.78,
+    roughness: 0.28,
   });
 
   const darkSteelMat = new THREE.MeshStandardMaterial({
-    color: 0x0b101d,
-    metalness: 0.9,
-    roughness: 0.28,
+    color: 0x151e30,
+    metalness: 0.85,
+    roughness: 0.32,
   });
 
   const curtainWallMat = new THREE.MeshStandardMaterial({
     map: facade.map,
     emissiveMap: facade.emissiveMap,
     emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 0.95,
-    metalness: 0.72,
-    roughness: 0.18,
+    emissiveIntensity: 0.65,
+    metalness: 0.65,
+    roughness: 0.22,
   });
 
-  const glassShellMat = new THREE.MeshPhysicalMaterial({
-    color: baseColor.clone().multiplyScalar(0.75),
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: baseColor.clone().lerp(new THREE.Color(0x94a3b8), 0.45),
     emissive: baseColor,
-    emissiveIntensity: 0.22,
+    emissiveIntensity: 0.12,
     transparent: true,
-    opacity: 0.42,
-    roughness: 0.06,
+    opacity: 0.48,
+    roughness: 0.08,
     metalness: 0.15,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
+    clearcoatRoughness: 0.08,
   });
 
-  const makeNeonMat = (intensity = 1.8) =>
+  // Tasteful accent strip (glows cleanly WITHOUT turning into a blown-out white blob!)
+  const makeAccentMat = (intensity = 1.15) =>
     new THREE.MeshStandardMaterial({
       color: baseColor,
       emissive: baseColor,
       emissiveIntensity: intensity,
-      metalness: 0.2,
-      roughness: 0.15,
-      toneMapped: false, // Allows real HDR UnrealBloom!
+      metalness: 0.25,
+      roughness: 0.2,
     });
 
   const accentMeshes: THREE.Mesh[] = [];
   const spinParts: THREE.Object3D[] = [];
   const bobParts: { obj: THREE.Object3D; baseY: number }[] = [];
 
-  // Precision chamfered architectural foundation plinth
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(CELL * 0.84, 0.18, CELL * 0.84), darkSteelMat);
-  plinth.position.y = 0.09;
+  // Realistic stepped architectural concrete plinth (NO blinding white bloom!)
+  const plinth = new THREE.Mesh(
+    new THREE.BoxGeometry(CELL * 0.84, 0.16, CELL * 0.84),
+    concreteMat
+  );
+  plinth.position.y = 0.08;
   plinth.receiveShadow = true;
   plinth.castShadow = true;
   group.add(plinth);
 
-  // Thin glowing perimeter accent trim on foundation
-  const trim = new THREE.Mesh(
-    new THREE.BoxGeometry(CELL * 0.86, 0.035, CELL * 0.86),
-    makeNeonMat(1.1)
+  // Subtle recessed architectural accent inlay along front edge only
+  const badgeBar = new THREE.Mesh(
+    new THREE.BoxGeometry(CELL * 0.6, 0.04, 0.05),
+    makeAccentMat(1.2)
   );
-  trim.position.y = 0.18;
-  group.add(trim);
-  accentMeshes.push(trim);
+  badgeBar.position.set(0, 0.17, CELL * 0.41);
+  group.add(badgeBar);
+  accentMeshes.push(badgeBar);
 
-  // Selection / status halo ring
+  // Clean selection / alert perimeter ring
   const selectionRing = new THREE.Mesh(
-    new THREE.RingGeometry(CELL * 0.48, CELL * 0.54, 48),
+    new THREE.RingGeometry(CELL * 0.46, CELL * 0.51, 48),
     new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       side: THREE.DoubleSide,
@@ -198,303 +278,336 @@ function buildGodTierBuilding(node: CityNode): BuildingHandle {
     })
   );
   selectionRing.rotation.x = -Math.PI / 2;
-  selectionRing.position.y = 0.03;
+  selectionRing.position.y = 0.02;
   group.add(selectionRing);
 
   let topHeight = 3.0;
 
   if (node.type === 'bedrock' || node.type === 'bedrock_fallback') {
-    // Monumental Architectural AI Skyscraper Monolith
-    topHeight = node.type === 'bedrock' ? 5.6 : 4.7;
+    // Monumental Stepped Flagship Glass Skyscraper
+    topHeight = node.type === 'bedrock' ? 5.6 : 4.6;
 
-    // Stepped podium
-    const podium = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.7, 1.85), titaniumMat);
-    podium.position.y = 0.52;
+    const podium = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.65, 1.9), titaniumMat);
+    podium.position.y = 0.48;
     podium.castShadow = true;
     podium.receiveShadow = true;
     group.add(podium);
 
-    // Main glass curtain-wall skyscraper shaft
-    const shaftH = topHeight - 1.4;
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(1.38, shaftH, 1.38), curtainWallMat);
-    shaft.position.y = 0.85 + shaftH / 2;
-    shaft.castShadow = true;
-    group.add(shaft);
+    // Lower broad glass shaft
+    const lowerH = (topHeight - 1.3) * 0.62;
+    const lowerShaft = new THREE.Mesh(new THREE.BoxGeometry(1.48, lowerH, 1.48), curtainWallMat);
+    lowerShaft.position.y = 0.8 + lowerH / 2;
+    lowerShaft.castShadow = true;
+    group.add(lowerShaft);
 
-    // 4 brushed titanium corner structural buttresses + glowing HDR plasma channels
-    for (const [ox, oz] of [
-      [-0.72, -0.72],
-      [0.72, -0.72],
-      [-0.72, 0.72],
-      [0.72, 0.72],
-    ]) {
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.14, shaftH + 0.15, 0.14), titaniumMat);
-      rib.position.set(ox, 0.85 + shaftH / 2, oz);
-      group.add(rib);
+    // Upper setback terraced tower
+    const upperH = (topHeight - 1.3) * 0.42;
+    const upperShaft = new THREE.Mesh(new THREE.BoxGeometry(1.12, upperH, 1.12), curtainWallMat);
+    upperShaft.position.y = 0.8 + lowerH + upperH / 2;
+    upperShaft.castShadow = true;
+    group.add(upperShaft);
 
-      const glowStrip = new THREE.Mesh(
-        new THREE.BoxGeometry(0.055, shaftH - 0.1, 0.055),
-        makeNeonMat(2.2)
-      );
-      glowStrip.position.set(ox * 1.04, 0.85 + shaftH / 2, oz * 1.04);
-      group.add(glowStrip);
-      accentMeshes.push(glowStrip);
-    }
-
-    // Rooftop crown deck
-    const crownDeck = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.22, 1.52), darkSteelMat);
-    crownDeck.position.y = topHeight - 0.45;
-    group.add(crownDeck);
-
-    // Hovering neural core diamond + twin precision orbital rings
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), makeNeonMat(2.4));
-    crystal.position.y = topHeight + 0.35;
-    group.add(crystal);
-    accentMeshes.push(crystal);
-    spinParts.push(crystal);
-    bobParts.push({ obj: crystal, baseY: topHeight + 0.35 });
-
-    const ringA = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.028, 12, 48), makeNeonMat(2.0));
-    ringA.rotation.x = Math.PI / 2.2;
-    ringA.position.y = topHeight + 0.35;
-    group.add(ringA);
-    accentMeshes.push(ringA);
-    spinParts.push(ringA);
-  } else if (node.type === 'ecs') {
-    // Amazon ECS Fargate: Exposed Steel Exoskeleton Housing Stacked Illuminated Container Pods
-    topHeight = 3.8;
+    // Vertical structural bronze/steel corner fins
     for (const [ox, oz] of [
       [-0.76, -0.76],
       [0.76, -0.76],
       [-0.76, 0.76],
       [0.76, 0.76],
     ]) {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.3, 0.1), titaniumMat);
-      col.position.set(ox, 1.85, oz);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.11, lowerH + 0.1, 0.11), darkSteelMat);
+      fin.position.set(ox, 0.8 + lowerH / 2, oz);
+      group.add(fin);
+    }
+
+    // Crisp illuminated crown collar
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.08, 1.18), makeAccentMat(1.4));
+    collar.position.y = topHeight - 0.46;
+    group.add(collar);
+    accentMeshes.push(collar);
+
+    // Precision floating crystal spire + orbital ring
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), makeAccentMat(1.6));
+    crystal.position.y = topHeight + 0.32;
+    group.add(crystal);
+    accentMeshes.push(crystal);
+    spinParts.push(crystal);
+    bobParts.push({ obj: crystal, baseY: topHeight + 0.32 });
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.025, 10, 48), makeAccentMat(1.3));
+    ring.rotation.x = Math.PI / 2.2;
+    ring.position.y = topHeight + 0.32;
+    group.add(ring);
+    accentMeshes.push(ring);
+    spinParts.push(ring);
+  } else if (node.type === 'ec2') {
+    // EC2 Auto Scaling Group: Multi-Tower Compute Campus linked by Skybridge
+    topHeight = 3.6;
+    const towers = [
+      [-0.5, -0.25, 3.1, 0.72],
+      [0.48, -0.15, 2.55, 0.68],
+      [0.05, 0.48, 2.1, 0.66],
+    ];
+    for (const [ox, oz, h, w] of towers) {
+      const t = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), curtainWallMat);
+      t.position.set(ox, 0.16 + h / 2, oz);
+      t.castShadow = true;
+      group.add(t);
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.08, w + 0.04), darkSteelMat);
+      cap.position.set(ox, 0.16 + h, oz);
+      group.add(cap);
+    }
+    // Glass skybridge connecting primary towers
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, 0.28), glassMat);
+    bridge.position.set(0, 1.85, -0.2);
+    group.add(bridge);
+
+    addRooftopDetails(group, 3.28, 0.72, titaniumMat, darkSteelMat, makeAccentMat(1.5), accentMeshes);
+  } else if (node.type === 'alb') {
+    // Application Load Balancer: Wide Architectural Transit Terminal with Split Arches
+    topHeight = 2.6;
+    const hall = new THREE.Mesh(new THREE.BoxGeometry(1.86, 1.35, 1.45), curtainWallMat);
+    hall.position.y = 0.84;
+    hall.castShadow = true;
+    group.add(hall);
+
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.18, 1.65), titaniumMat);
+    canopy.position.y = 1.6;
+    canopy.castShadow = true;
+    group.add(canopy);
+
+    // Glowing architectural arch rib across roof
+    const arch = new THREE.Mesh(
+      new THREE.TorusGeometry(0.68, 0.055, 10, 32, Math.PI),
+      makeAccentMat(1.35)
+    );
+    arch.position.set(0, 1.68, 0);
+    group.add(arch);
+    accentMeshes.push(arch);
+  } else if (node.type === 'ecs') {
+    // Amazon ECS Fargate: Exposed Dark-Steel Exoskeleton with 3 Stacked Container Modules
+    topHeight = 3.9;
+    for (const [ox, oz] of [
+      [-0.78, -0.78],
+      [0.78, -0.78],
+      [-0.78, 0.78],
+      [0.78, 0.78],
+    ]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.11, 3.35, 0.11), darkSteelMat);
+      col.position.set(ox, 1.84, oz);
       col.castShadow = true;
       group.add(col);
     }
-    // 3 stacked container modules
     for (let i = 0; i < 3; i++) {
-      const pod = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.72, 1.36), curtainWallMat);
-      pod.position.y = 0.7 + i * 0.96;
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.74, 1.38), curtainWallMat);
+      pod.position.y = 0.72 + i * 0.96;
       pod.castShadow = true;
       group.add(pod);
 
-      const led = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.05, 1.42), makeNeonMat(1.8));
-      led.position.y = 1.08 + i * 0.96;
-      group.add(led);
-      accentMeshes.push(led);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.04, 1.42), makeAccentMat(1.15));
+      trim.position.y = 1.1 + i * 0.96;
+      group.add(trim);
+      accentMeshes.push(trim);
     }
-    // Rooftop cap
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.14, 1.68), darkSteelMat);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.14, 1.72), titaniumMat);
     roof.position.y = 3.55;
     group.add(roof);
+    addRooftopDetails(group, 3.62, 1.4, titaniumMat, darkSteelMat, makeAccentMat(1.4), accentMeshes);
   } else if (node.type === 'compute') {
-    // AWS Lambda: Angular Brushed-Steel Compute Blade Tower
-    topHeight = 3.6;
-    const core = new THREE.Mesh(new THREE.BoxGeometry(1.3, 3.0, 1.3), curtainWallMat);
-    core.position.y = 1.7;
+    // AWS Lambda: Brushed-Steel Finned Compute Blade Tower
+    topHeight = 3.5;
+    const core = new THREE.Mesh(new THREE.BoxGeometry(1.26, 2.85, 1.26), curtainWallMat);
+    core.position.y = 1.6;
     core.castShadow = true;
     group.add(core);
 
-    // Vertical heat-sink fins
     for (let i = -2; i <= 2; i++) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.8, 1.56), titaniumMat);
-      fin.position.set(i * 0.28, 1.7, 0);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.75, 1.48), titaniumMat);
+      fin.position.set(i * 0.27, 1.6, 0);
       group.add(fin);
     }
-    const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.9), makeNeonMat(2.2));
-    beacon.position.y = 3.32;
-    group.add(beacon);
-    accentMeshes.push(beacon);
+    addRooftopDetails(group, 3.02, 1.2, titaniumMat, darkSteelMat, makeAccentMat(1.5), accentMeshes);
   } else if (node.type === 'cache') {
-    // Amazon ElastiCache (Redis): Glass Cryo-Vault with Spinning Memory Crystal
-    topHeight = 2.9;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.42, 1.65), titaniumMat);
-    base.position.y = 0.4;
+    // ElastiCache Redis: Architectural Glass Cryo-Pavilion
+    topHeight = 2.8;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.36, 1.62), titaniumMat);
+    base.position.y = 0.34;
     group.add(base);
 
-    const glassBox = new THREE.Mesh(new THREE.BoxGeometry(1.38, 1.75, 1.38), glassShellMat);
-    glassBox.position.y = 1.5;
+    const glassBox = new THREE.Mesh(new THREE.BoxGeometry(1.34, 1.65, 1.34), glassMat);
+    glassBox.position.y = 1.38;
     group.add(glassBox);
 
-    // Sleek wireframe edges around glass vault
-    const wire = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.4, 1.77, 1.4)),
-      new THREE.LineBasicMaterial({ color: baseColor, transparent: true, opacity: 0.75 })
-    );
-    wire.position.y = 1.5;
-    group.add(wire);
+    // Dark structural corner frames
+    for (const [ox, oz] of [
+      [-0.67, -0.67],
+      [0.67, -0.67],
+      [-0.67, 0.67],
+      [0.67, 0.67],
+    ]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.72, 0.08), darkSteelMat);
+      p.position.set(ox, 1.38, oz);
+      group.add(p);
+    }
 
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), makeNeonMat(2.5));
-    core.position.y = 1.52;
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), makeAccentMat(1.4));
+    core.position.y = 1.4;
     group.add(core);
     accentMeshes.push(core);
     spinParts.push(core);
-    bobParts.push({ obj: core, baseY: 1.52 });
+    bobParts.push({ obj: core, baseY: 1.4 });
 
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.18, 1.55), darkSteelMat);
-    cap.position.y = 2.48;
-    group.add(cap);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.16, 1.58), darkSteelMat);
+    roof.position.y = 2.28;
+    group.add(roof);
   } else if (node.type === 'guardrail' || node.type === 'waf') {
-    // AWS WAF / Bedrock Guardrails: Twin Brushed-Steel Security Pylons + Glowing Laser Curtain
-    topHeight = 3.3;
+    // AWS WAF / Bedrock Guardrails: Twin Armored Pylons + Subtle Laser Defense Curtain
+    topHeight = 3.2;
     for (const ox of [-0.66, 0.66]) {
-      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.75, 1.35), titaniumMat);
-      pylon.position.set(ox, 1.55, 0);
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.38, 2.65, 1.32), titaniumMat);
+      pylon.position.set(ox, 1.48, 0);
       pylon.castShadow = true;
       group.add(pylon);
-
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.55, 0.12), makeNeonMat(2.2));
-      stripe.position.set(ox * 1.15, 1.55, 0.66);
-      group.add(stripe);
-      accentMeshes.push(stripe);
     }
-
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.32, 1.45), darkSteelMat);
-    lintel.position.y = 2.98;
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.3, 1.42), darkSteelMat);
+    lintel.position.y = 2.9;
     group.add(lintel);
 
-    // Translucent laser defense sheet + glowing horizontal beams
-    const field = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 2.3), glassShellMat);
-    field.position.y = 1.55;
+    const field = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 2.25), glassMat);
+    field.position.y = 1.48;
     group.add(field);
 
     for (let i = 0; i < 4; i++) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.045, 0.045), makeNeonMat(2.4));
-      beam.position.y = 0.65 + i * 0.56;
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.035, 0.035), makeAccentMat(1.5));
+      beam.position.y = 0.6 + i * 0.55;
       group.add(beam);
       accentMeshes.push(beam);
     }
   } else if (node.type === 'opensearch') {
     // OpenSearch Serverless: Cluster of 3 Metallic-Teal Fluted Hexagonal Vector Silos
-    topHeight = 3.3;
+    topHeight = 3.2;
     const silos = [
-      [-0.48, -0.35, 2.5],
-      [0.48, -0.35, 3.0],
-      [0, 0.48, 2.2],
+      [-0.48, -0.34, 2.4],
+      [0.48, -0.34, 2.9],
+      [0, 0.48, 2.1],
     ];
     for (const [ox, oz, h] of silos) {
-      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.42, h, 6), curtainWallMat);
-      cyl.position.set(ox, 0.2 + h / 2, oz);
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.42, h, 6), curtainWallMat);
+      cyl.position.set(ox, 0.16 + h / 2, oz);
       cyl.castShadow = true;
       group.add(cyl);
 
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.032, 8, 6), makeNeonMat(2.0));
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 6), darkSteelMat);
+      cap.position.set(ox, 0.16 + h, oz);
+      group.add(cap);
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.025, 8, 6), makeAccentMat(1.3));
       ring.rotation.x = Math.PI / 2;
-      ring.position.set(ox, 0.2 + h, oz);
+      ring.position.set(ox, 0.24 + h, oz);
       group.add(ring);
       accentMeshes.push(ring);
     }
   } else if (node.type === 'aurora' || node.type === 'dynamodb') {
     // Amazon Aurora / DynamoDB: Armored Cylindrical Multi-Tier Data Vault
-    topHeight = 2.9;
+    topHeight = 2.8;
     const tiers = node.type === 'aurora' ? 3 : 2;
     for (let i = 0; i < tiers; i++) {
-      const y = 0.55 + i * 0.78;
-      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.88, 0.58, 32), titaniumMat);
+      const y = 0.5 + i * 0.74;
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.86, 0.56, 32), titaniumMat);
       drum.position.y = y;
       drum.castShadow = true;
       group.add(drum);
 
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.87, 0.035, 10, 48), makeNeonMat(2.0));
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.028, 10, 48), makeAccentMat(1.25));
       collar.rotation.x = Math.PI / 2;
-      collar.position.y = y + 0.3;
+      collar.position.y = y + 0.29;
       group.add(collar);
       accentMeshes.push(collar);
     }
   } else if (node.type === 's3') {
-    // Amazon S3: Sleek Modular Storage Vault + Optical Uplink Mast
-    topHeight = 2.8;
-    const vault = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.92, 1.45, 16), titaniumMat);
-    vault.position.y = 0.92;
+    // Amazon S3: Architectural Storage Dome + Optical Mast
+    topHeight = 2.7;
+    const vault = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.9, 1.35, 20), titaniumMat);
+    vault.position.y = 0.84;
     vault.castShadow = true;
     group.add(vault);
 
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(0.82, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-      glassShellMat
+      new THREE.SphereGeometry(0.8, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+      glassMat
     );
-    dome.position.y = 1.64;
+    dome.position.y = 1.52;
     group.add(dome);
 
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.04, 10, 36), makeNeonMat(2.0));
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.032, 10, 36), makeAccentMat(1.3));
     band.rotation.x = Math.PI / 2;
-    band.position.y = 1.64;
+    band.position.y = 1.52;
     group.add(band);
     accentMeshes.push(band);
   } else if (node.type === 'sqs') {
-    // Amazon SQS: Horizontal High-Speed Queue Buffer Array
-    topHeight = 2.0;
+    // Amazon SQS: High-Speed Queue Buffer Array
+    topHeight = 1.9;
     for (let i = -1; i <= 1; i++) {
-      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.75, 1.45), titaniumMat);
-      slot.position.set(i * 0.55, 0.6, 0);
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.75, 1.45), titaniumMat);
+      slot.position.set(i * 0.55, 0.56, 0);
       slot.castShadow = true;
       group.add(slot);
 
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 1.3), makeNeonMat(2.1));
-      bar.position.set(i * 0.55, 1.02, 0);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.055, 1.25), makeAccentMat(1.3));
+      bar.position.set(i * 0.55, 0.96, 0);
       group.add(bar);
       accentMeshes.push(bar);
     }
   } else if (node.type === 'users') {
-    // Amazon Route 53 Ingress: Precision Gyroscopic Holographic Gateway
-    topHeight = 2.6;
-    const outer = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.055, 14, 48), makeNeonMat(2.2));
-    outer.position.y = 1.35;
+    // Route 53 Ingress: Precision Gyroscopic Gateway
+    topHeight = 2.5;
+    const outer = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.048, 14, 48), makeAccentMat(1.4));
+    outer.position.y = 1.28;
     group.add(outer);
     accentMeshes.push(outer);
     spinParts.push(outer);
 
-    const inner = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.04, 12, 40), makeNeonMat(1.8));
-    inner.position.y = 1.35;
+    const inner = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.035, 12, 40), makeAccentMat(1.2));
+    inner.position.y = 1.28;
     inner.rotation.y = Math.PI / 2;
     group.add(inner);
     accentMeshes.push(inner);
     spinParts.push(inner);
   } else if (node.type === 'cdn') {
-    // Amazon CloudFront: Tapered Glass Edge Spire + Rotating Satellite Telemetry Ring
-    topHeight = 3.9;
-    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.78, 2.9, 8), curtainWallMat);
-    spire.position.y = 1.65;
+    // Amazon CloudFront: Tapered Glass Edge Spire + Rotating Satellite Ring
+    topHeight = 3.8;
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.76, 2.85, 8), curtainWallMat);
+    spire.position.y = 1.6;
     spire.castShadow = true;
     group.add(spire);
 
-    const satRing = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.038, 10, 48), makeNeonMat(2.1));
+    const satRing = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.032, 10, 48), makeAccentMat(1.3));
     satRing.rotation.x = Math.PI / 2.3;
-    satRing.position.y = 2.85;
+    satRing.position.y = 2.75;
     group.add(satRing);
     accentMeshes.push(satRing);
     spinParts.push(satRing);
 
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 16), makeNeonMat(2.6));
-    beacon.position.y = 3.32;
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 16), makeAccentMat(1.8));
+    beacon.position.y = 3.22;
     group.add(beacon);
     accentMeshes.push(beacon);
   } else {
-    // Amazon API Gateway: Sleek Illuminated Multi-Tier Glass Terminal
+    // Amazon API Gateway: Illuminated Glass Architectural Hub
     topHeight = 3.2;
-    const hub = new THREE.Mesh(new THREE.BoxGeometry(1.52, 2.55, 1.52), curtainWallMat);
-    hub.position.y = 1.48;
+    const hub = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.5, 1.5), curtainWallMat);
+    hub.position.y = 1.42;
     hub.castShadow = true;
     group.add(hub);
 
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.2, 1.66), darkSteelMat);
-    roof.position.y = 2.82;
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.16, 1.62), darkSteelMat);
+    roof.position.y = 2.74;
     group.add(roof);
-
-    for (let i = 0; i < 3; i++) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.045, 1.58), makeNeonMat(1.9));
-      strip.position.y = 0.8 + i * 0.78;
-      group.add(strip);
-      accentMeshes.push(strip);
-    }
+    addRooftopDetails(group, 2.82, 1.4, titaniumMat, darkSteelMat, makeAccentMat(1.4), accentMeshes);
   }
 
-  // Dynamic alarm point light (casts dramatic red light onto neighboring buildings during 429s!)
-  const alarmLight = new THREE.PointLight(0xff2a3c, 0, 9);
-  alarmLight.position.y = topHeight + 0.9;
+  const alarmLight = new THREE.PointLight(0xff2a3c, 0, 8);
+  alarmLight.position.y = topHeight + 0.8;
   group.add(alarmLight);
 
   const pos = gridToWorld(node.gx, node.gy);
@@ -529,6 +642,7 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [labels, setLabels] = useState<LabelProjection[]>([]);
   const [autoOrbit, setAutoOrbit] = useState(false);
+  const [theme, setTheme] = useState<LightingTheme>('dusk');
 
   const autoOrbitRef = useRef(autoOrbit);
   autoOrbitRef.current = autoOrbit;
@@ -556,6 +670,7 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
 
   const cameraApiRef = useRef<{
     setView: (mode: 'iso' | 'cinematic' | 'top') => void;
+    applyTheme: (t: LightingTheme) => void;
   } | null>(null);
 
   const sceneObjsRef = useRef<{
@@ -570,20 +685,25 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
     particles: Particle3D[];
   } | null>(null);
 
-  // 1. Initialize God-Tier Three.js Renderer + PMREM Reflections + UnrealBloomPass
+  // Sync lighting theme changes
+  useEffect(() => {
+    cameraApiRef.current?.applyTheme(theme);
+  }, [theme]);
+
+  // 1. Initialize Architectural Diorama Three.js Engine
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x030711);
-    scene.fog = new THREE.FogExp2(0x030711, 0.013);
+    scene.background = new THREE.Color(0x0c1527);
+    scene.fog = new THREE.FogExp2(0x0c1527, 0.01);
 
     const width = container.clientWidth;
     const height = container.clientHeight;
 
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 220);
-    camera.position.set(18.5, 14.5, 20.5);
+    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 240);
+    camera.position.set(19.5, 14.8, 21.5);
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -594,22 +714,21 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.05;
     container.appendChild(renderer.domElement);
 
-    // Real studio environment reflections for brushed steel & glass curtain walls
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.45;
+    scene.environmentIntensity = 0.6;
 
-    // HDR Selective UnrealBloom Post-Processing Pipeline
+    // Tasteful Selective HDR Bloom — crisp glow without blowing out buildings into white blobs!
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      0.52, // strength: crisp cinematic neon bloom without washout
-      0.42, // radius
-      0.85  // threshold: only HDR emissives & fire bloom!
+      0.24, // refined cinematic strength
+      0.34, // tight clean halo
+      1.15  // high threshold: ONLY true HDR accents, fiber streaks & fire bloom!
     );
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
@@ -618,100 +737,133 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
     controls.enableDamping = true;
     controls.dampingFactor = 0.055;
     controls.maxPolarAngle = Math.PI / 2.12;
-    controls.minDistance = 8;
-    controls.maxDistance = 52;
+    controls.minDistance = 9;
+    controls.maxDistance = 54;
     controls.target.set(0.5, 1.0, 0);
-    controls.autoRotateSpeed = 0.65;
+    controls.autoRotateSpeed = 0.6;
 
-    cameraApiRef.current = {
-      setView: (mode) => {
-        if (mode === 'iso') {
-          camera.position.set(18.5, 14.5, 20.5);
-          controls.target.set(0.5, 1.0, 0);
-        } else if (mode === 'cinematic') {
-          camera.position.set(15, 5.8, 17);
-          controls.target.set(1.2, 2.0, 0);
-        } else {
-          camera.position.set(0, 31, 6);
-          controls.target.set(0, 0, 0);
-        }
-        controls.update();
-      },
-    };
-
-    // Architectural 3-point lighting
-    const hemi = new THREE.HemisphereLight(0x93c5fd, 0x0a0f1e, 0.7);
+    // Architectural 3-point sunlight + twilight sky fill
+    const hemi = new THREE.HemisphereLight(0xbfe0ff, 0x1e293b, 1.05);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xe0f2fe, 1.6);
-    keyLight.position.set(22, 32, 18);
+    const keyLight = new THREE.DirectionalLight(0xfff4e6, 1.85);
+    keyLight.position.set(22, 30, 18);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 2048;
     keyLight.shadow.mapSize.height = 2048;
     keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 85;
-    keyLight.shadow.camera.left = -25;
-    keyLight.shadow.camera.right = 25;
-    keyLight.shadow.camera.top = 25;
-    keyLight.shadow.camera.bottom = -25;
+    keyLight.shadow.camera.far = 90;
+    keyLight.shadow.camera.left = -26;
+    keyLight.shadow.camera.right = 26;
+    keyLight.shadow.camera.top = 26;
+    keyLight.shadow.camera.bottom = -26;
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x6366f1, 0.85);
-    rimLight.position.set(-22, 14, -18);
-    scene.add(rimLight);
+    const fillLight = new THREE.DirectionalLight(0x60a5fa, 0.75);
+    fillLight.position.set(-22, 16, -18);
+    scene.add(fillLight);
 
-    // High-Craft Brushed-Slate Architectural Datacenter Island
-    const boardW = GRID_COLS * CELL + 1.8;
-    const boardD = GRID_ROWS * CELL + 1.8;
-    const floorTex = createCityFloorTexture();
-    const islandTopMat = new THREE.MeshStandardMaterial({
-      map: floorTex,
-      metalness: 0.72,
-      roughness: 0.28,
+    cameraApiRef.current = {
+      setView: (mode) => {
+        if (mode === 'iso') {
+          camera.position.set(19.5, 14.8, 21.5);
+          controls.target.set(0.5, 1.0, 0);
+        } else if (mode === 'cinematic') {
+          camera.position.set(16.5, 6.4, 19.5);
+          controls.target.set(0.8, 1.8, 0);
+        } else {
+          camera.position.set(0, 32, 6);
+          controls.target.set(0, 0, 0);
+        }
+        controls.update();
+      },
+      applyTheme: (t) => {
+        if (t === 'daylight') {
+          scene.background = new THREE.Color(0xdbe7f5);
+          scene.fog = new THREE.FogExp2(0xdbe7f5, 0.008);
+          hemi.intensity = 1.4;
+          keyLight.color.setHex(0xffffff);
+          keyLight.intensity = 2.1;
+          bloomPass.strength = 0.12;
+          scene.environmentIntensity = 0.85;
+        } else if (t === 'night') {
+          scene.background = new THREE.Color(0x040711);
+          scene.fog = new THREE.FogExp2(0x040711, 0.012);
+          hemi.intensity = 0.55;
+          keyLight.color.setHex(0xcbd5e1);
+          keyLight.intensity = 1.1;
+          bloomPass.strength = 0.34;
+          scene.environmentIntensity = 0.4;
+        } else {
+          // Dusk architectural studio (default)
+          scene.background = new THREE.Color(0x0e1729);
+          scene.fog = new THREE.FogExp2(0x0e1729, 0.01);
+          hemi.intensity = 1.05;
+          keyLight.color.setHex(0xfff4e6);
+          keyLight.intensity = 1.85;
+          bloomPass.strength = 0.24;
+          scene.environmentIntensity = 0.6;
+        }
+      },
+    };
+
+    // Sculpted Architectural Diorama Baseplate with Streets & VPC Subnet Districts
+    const boardW = GRID_COLS * CELL + 2.2;
+    const boardD = GRID_ROWS * CELL + 2.2;
+    const groundTex = createCityDioramaGroundTexture();
+    const topMat = new THREE.MeshStandardMaterial({
+      map: groundTex,
+      metalness: 0.22,
+      roughness: 0.72,
     });
-    const islandSideMat = new THREE.MeshStandardMaterial({
-      color: 0x090f1d,
-      metalness: 0.85,
+    const bevelSideMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      metalness: 0.65,
       roughness: 0.35,
     });
+    const underSlabMat = new THREE.MeshStandardMaterial({
+      color: 0x0b1220,
+      metalness: 0.7,
+      roughness: 0.4,
+    });
 
-    const island = new THREE.Mesh(new THREE.BoxGeometry(boardW, 0.9, boardD), [
-      islandSideMat,
-      islandSideMat,
-      islandTopMat,
-      islandSideMat,
-      islandSideMat,
-      islandSideMat,
+    const island = new THREE.Mesh(new THREE.BoxGeometry(boardW, 0.75, boardD), [
+      bevelSideMat,
+      bevelSideMat,
+      topMat,
+      underSlabMat,
+      bevelSideMat,
+      bevelSideMat,
     ]);
-    island.position.y = -0.45;
+    island.position.y = -0.375;
     island.receiveShadow = true;
     scene.add(island);
 
-    // Glowing HDR cyan architectural bevel frame
-    const rimLine = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(boardW + 0.04, 0.92, boardD + 0.04)),
-      new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 })
+    // Sleek recessed lower pedestal shadow skirt
+    const skirt = new THREE.Mesh(
+      new THREE.BoxGeometry(boardW - 0.8, 0.45, boardD - 0.8),
+      underSlabMat
     );
-    rimLine.position.y = -0.45;
-    scene.add(rimLine);
+    skirt.position.y = -0.95;
+    scene.add(skirt);
 
-    // Subtle deep-space ambient dust / stars
-    const starCount = 500;
-    const starPos = new Float32Array(starCount * 3);
-    for (let i = 0; i < starCount; i++) {
-      starPos[i * 3] = (Math.random() - 0.5) * 130;
-      starPos[i * 3 + 1] = Math.random() * 50 - 8;
-      starPos[i * 3 + 2] = (Math.random() - 0.5) * 130;
+    // Subtle perimeter architectural landscaping (trees & courtyard planters around edges)
+    const landscapingGroup = new THREE.Group();
+    const treeSpots: [number, number][] = [
+      [-boardW / 2 + 1.1, -boardD / 2 + 1.1],
+      [-boardW / 2 + 2.2, -boardD / 2 + 1.1],
+      [boardW / 2 - 1.1, -boardD / 2 + 1.1],
+      [boardW / 2 - 2.2, -boardD / 2 + 1.1],
+      [-boardW / 2 + 1.1, boardD / 2 - 1.4],
+      [boardW / 2 - 1.1, boardD / 2 - 1.4],
+      [-boardW / 2 + 1.1, 0],
+      [boardW / 2 - 1.1, 0],
+    ];
+    for (const [tx, tz] of treeSpots) {
+      landscapingGroup.add(buildArchitecturalTree(tx, tz));
     }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-    scene.add(
-      new THREE.Points(
-        starGeo,
-        new THREE.PointsMaterial({ color: 0x94a3b8, size: 0.14, transparent: true, opacity: 0.45 })
-      )
-    );
+    scene.add(landscapingGroup);
 
     // Invisible raycast plane for placing buildings
     const hitPlane = new THREE.Mesh(
@@ -739,7 +891,6 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
       particles: [],
     };
 
-    // Raycasting
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let downX = 0;
@@ -799,11 +950,11 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
     };
     window.addEventListener('resize', onResize);
 
-    // Sleek elongated fiber-optic energy streak geometry (NOT chunky balls!)
-    const streakGeo = new THREE.CapsuleGeometry(0.055, 0.42, 6, 10);
-    streakGeo.rotateX(Math.PI / 2); // Align along +Z for lookAt() tangent orientation!
+    // Sleek directional fiber-optic light streak
+    const streakGeo = new THREE.CapsuleGeometry(0.048, 0.38, 6, 10);
+    streakGeo.rotateX(Math.PI / 2);
     const smokeGeo = new THREE.DodecahedronGeometry(0.24, 1);
-    const emberGeo = new THREE.OctahedronGeometry(0.09, 0);
+    const emberGeo = new THREE.OctahedronGeometry(0.085, 0);
 
     let animId = 0;
     let lastTime = performance.now();
@@ -833,23 +984,23 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
           const isSel = st.selectedNodeId === node.id || st.connectSourceId === node.id;
 
           if (st.isPlaying && status !== 'offline') {
-            const speedBoost = status === 'critical' ? 2.4 : rt && rt.cacheHitRate > 0.55 ? 2.0 : 1.0;
-            for (const sp of handle.spinParts) sp.rotation.y += dt * 0.95 * speedBoost;
+            const speedBoost = status === 'critical' ? 2.2 : rt && rt.cacheHitRate > 0.55 ? 1.8 : 1.0;
+            for (const sp of handle.spinParts) sp.rotation.y += dt * 0.85 * speedBoost;
             for (const bp of handle.bobParts) {
-              bp.obj.position.y = bp.baseY + Math.sin(now * 0.0038 + node.gx) * 0.13;
+              bp.obj.position.y = bp.baseY + Math.sin(now * 0.0035 + node.gx) * 0.1;
             }
           }
 
           const ringMat = handle.selectionRing.material as THREE.MeshBasicMaterial;
           if (isSel) {
             ringMat.color.setHex(0x38bdf8);
-            ringMat.opacity = 0.85;
+            ringMat.opacity = 0.8;
           } else if (status === 'critical') {
-            ringMat.color.setHex(0xff2a3c);
-            ringMat.opacity = 0.45 + pulse * 0.45;
+            ringMat.color.setHex(0xef4444);
+            ringMat.opacity = 0.4 + pulse * 0.45;
           } else if (node.type === 'bedrock_fallback' && rt && rt.rps > 0.3) {
             ringMat.color.setHex(0x10b981);
-            ringMat.opacity = 0.5 + pulse * 0.35;
+            ringMat.opacity = 0.45 + pulse * 0.3;
           } else {
             ringMat.opacity = 0;
           }
@@ -857,119 +1008,86 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
           for (const am of handle.accentMeshes) {
             const mat = am.material as THREE.MeshStandardMaterial;
             if (status === 'offline') {
-              mat.color.setHex(0x1e293b);
+              mat.color.setHex(0x334155);
               mat.emissive.setHex(0x0f172a);
               mat.emissiveIntensity = 0.1;
             } else if (status === 'critical') {
               mat.color.setHex(0xff3344);
               mat.emissive.setHex(0xff2233);
-              mat.emissiveIntensity = 1.6 + pulse * 2.2;
+              mat.emissiveIntensity = 1.5 + pulse * 1.4;
             } else if (status === 'standby') {
-              mat.color.copy(handle.baseColor).multiplyScalar(0.35);
+              mat.color.copy(handle.baseColor).multiplyScalar(0.4);
               mat.emissive.copy(handle.baseColor);
               mat.emissiveIntensity = 0.25;
             } else {
               mat.color.copy(handle.baseColor);
               mat.emissive.copy(handle.baseColor);
               mat.emissiveIntensity =
-                node.type === 'bedrock_fallback' && rt && rt.rps > 0.3 ? 2.5 : 1.45 + pulse * 0.4;
+                node.type === 'bedrock_fallback' && rt && rt.rps > 0.3 ? 1.8 : 1.15 + pulse * 0.25;
             }
           }
 
           if (handle.alarmLight) {
-            handle.alarmLight.intensity = status === 'critical' ? 3.5 + pulse * 5.0 : 0;
+            handle.alarmLight.intensity = status === 'critical' ? 2.5 + pulse * 3.5 : 0;
           }
 
-          // Dramatic HDR fire embers & volumetric dark smoke on critical/429 nodes
-          if (st.isPlaying && rt && status === 'critical' && Math.random() < 0.42) {
-            const isFire = Math.random() < 0.55;
+          if (st.isPlaying && rt && status === 'critical' && Math.random() < 0.38) {
+            const isFire = Math.random() < 0.52;
             const pMat = new THREE.MeshBasicMaterial({
               color: isFire ? (Math.random() < 0.5 ? 0xff3b2f : 0xff9500) : 0x334155,
               transparent: true,
-              opacity: isFire ? 1.0 : 0.45,
+              opacity: isFire ? 0.95 : 0.42,
               toneMapped: !isFire,
             });
             const pm = new THREE.Mesh(isFire ? emberGeo : smokeGeo, pMat);
             const wp = handle.group.position;
             pm.position.set(
-              wp.x + (Math.random() - 0.5) * 1.0,
+              wp.x + (Math.random() - 0.5) * 0.9,
               handle.height + 0.1,
-              wp.z + (Math.random() - 0.5) * 1.0
+              wp.z + (Math.random() - 0.5) * 0.9
             );
             objs.particlesGroup.add(pm);
             objs.particles.push({
               mesh: pm,
-              vx: (Math.random() - 0.5) * 0.6,
-              vy: isFire ? 2.1 + Math.random() * 1.6 : 1.2 + Math.random() * 0.8,
-              vz: (Math.random() - 0.5) * 0.6,
+              vx: (Math.random() - 0.5) * 0.5,
+              vy: isFire ? 1.9 + Math.random() * 1.3 : 1.1 + Math.random() * 0.8,
+              vz: (Math.random() - 0.5) * 0.5,
               life: 0,
-              maxLife: isFire ? 0.72 : 1.5,
+              maxLife: isFire ? 0.72 : 1.45,
               kind: isFire ? 'fire' : 'smoke',
-            });
-          } else if (
-            st.isPlaying &&
-            rt &&
-            node.type === 'cache' &&
-            rt.cacheHitRate >= 0.6 &&
-            Math.random() < 0.16
-          ) {
-            const pm = new THREE.Mesh(
-              emberGeo,
-              new THREE.MeshBasicMaterial({
-                color: 0x22d3ee,
-                transparent: true,
-                opacity: 0.95,
-                toneMapped: false,
-              })
-            );
-            const wp = handle.group.position;
-            pm.position.set(
-              wp.x + (Math.random() - 0.5) * 0.8,
-              handle.height - 0.2,
-              wp.z + (Math.random() - 0.5) * 0.8
-            );
-            objs.particlesGroup.add(pm);
-            objs.particles.push({
-              mesh: pm,
-              vx: (Math.random() - 0.5) * 0.35,
-              vy: 2.0,
-              vz: (Math.random() - 0.5) * 0.35,
-              life: 0,
-              maxLife: 0.7,
-              kind: 'spark',
             });
           }
         }
 
-        // Update sleek fiber conduit glow
+        // Update conduit colors
         for (const [, ec] of objs.edgeCurves) {
           const dstRt = st.metrics.nodeStates[ec.edge.to];
           const srcRt = st.metrics.nodeStates[ec.edge.from];
           const mat = ec.tube.material as THREE.MeshStandardMaterial;
           if (ec.edge.kind === 'fallback') {
             const active = Boolean(dstRt && dstRt.rps > 0.3);
-            mat.color.setHex(active ? 0x10b981 : 0x1e293b);
+            mat.color.setHex(active ? 0x10b981 : 0x334155);
             mat.emissive.setHex(active ? 0x10b981 : 0x0f172a);
-            mat.emissiveIntensity = active ? 1.8 : 0.15;
+            mat.emissiveIntensity = active ? 1.2 : 0.1;
             mat.opacity = active ? 0.85 : 0.25;
           } else if (srcRt?.status === 'critical' || dstRt?.status === 'critical') {
-            mat.color.setHex(0xff3344);
-            mat.emissive.setHex(0xff2233);
-            mat.emissiveIntensity = 1.5;
+            mat.color.setHex(0xef4444);
+            mat.emissive.setHex(0xef4444);
+            mat.emissiveIntensity = 1.2;
           } else if (ec.edge.kind === 'rag') {
             mat.color.setHex(0x14b8a6);
             mat.emissive.setHex(0x14b8a6);
-            mat.emissiveIntensity = 0.8;
+            mat.emissiveIntensity = 0.65;
           } else {
             mat.color.setHex(0x38bdf8);
             mat.emissive.setHex(0x38bdf8);
-            mat.emissiveIntensity = 0.7;
+            mat.emissiveIntensity = 0.55;
           }
         }
 
-        // Spawn sleek directional light-streak packets
+        // Spawn sleek fiber-optic light streaks
         if (st.isPlaying) {
-          spawnAcc += dt * Math.min(36, 9 + st.metrics.totalRps * 0.35);
+          spawnAcc += dt * Math.min(34, 8 + st.metrics.totalRps * 0.3);
           while (spawnAcc >= 1) {
             spawnAcc -= 1;
             for (const [, ec] of objs.edgeCurves) {
@@ -980,7 +1098,7 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
               } else if (!srcRt || srcRt.status === 'offline' || srcRt.rps < 0.1) {
                 continue;
               }
-              if (Math.random() > 0.45) continue;
+              if (Math.random() > 0.42) continue;
 
               const dstNode = st.nodes.find((n) => n.id === ec.edge.to);
               let pColor = 0x38bdf8;
@@ -998,11 +1116,11 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
                 mesh: pMesh,
                 curve: ec.curve,
                 progress: 0,
-                speed: 0.5 + Math.random() * 0.45,
+                speed: 0.48 + Math.random() * 0.42,
               });
             }
           }
-          while (objs.packets.length > 180) {
+          while (objs.packets.length > 160) {
             const old = objs.packets.shift();
             if (old) {
               objs.packetsGroup.remove(old.mesh);
@@ -1011,7 +1129,6 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
           }
         }
 
-        // Advance & orient sleek fiber streaks tangent to curve
         for (let i = objs.packets.length - 1; i >= 0; i--) {
           const p = objs.packets[i];
           if (st.isPlaying) p.progress += dt * p.speed;
@@ -1030,7 +1147,6 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
           }
         }
 
-        // Advance fire & smoke particles
         for (let i = objs.particles.length - 1; i >= 0; i--) {
           const pt = objs.particles[i];
           if (st.isPlaying) {
@@ -1046,13 +1162,12 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
           } else {
             const frac = pt.life / pt.maxLife;
             const mat = pt.mesh.material as THREE.MeshBasicMaterial;
-            mat.opacity = (1 - frac) * (pt.kind === 'smoke' ? 0.42 : 1.0);
-            const scale = pt.kind === 'smoke' ? 1 + frac * 2.4 : 1 - frac * 0.4;
+            mat.opacity = (1 - frac) * (pt.kind === 'smoke' ? 0.4 : 0.95);
+            const scale = pt.kind === 'smoke' ? 1 + frac * 2.2 : 1 - frac * 0.4;
             pt.mesh.scale.setScalar(scale);
           }
         }
 
-        // Project 3D building labels (~20Hz)
         labelTick++;
         if (labelTick % 3 === 0) {
           const w = container.clientWidth;
@@ -1066,7 +1181,7 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
 
             tmpVec.set(
               handle.group.position.x,
-              handle.height + (node.type === 'bedrock' || node.type === 'bedrock_fallback' ? 1.15 : 0.65),
+              handle.height + (node.type === 'bedrock' || node.type === 'bedrock_fallback' ? 1.05 : 0.6),
               handle.group.position.z
             );
             tmpVec.project(camera);
@@ -1077,25 +1192,21 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
 
             let alertText: string | null = null;
             let alertClass = 'bg-rose-500 text-white';
-            if (status === 'offline') {
-              alertText = 'OFFLINE';
-            } else if (rt && rt.throttledRate > 0.08) {
+            if (status === 'offline') alertText = 'OFFLINE';
+            else if (rt && rt.throttledRate > 0.08)
               alertText = `429 THROTTLED ${Math.round(rt.throttledRate * 100)}%`;
-            } else if (rt && status === 'critical') {
+            else if (rt && status === 'critical')
               alertText = `OVERLOADED ${Math.round(rt.utilization * 100)}%`;
-            } else if (node.type === 'bedrock_fallback' && rt && rt.rps > 0.3) {
+            else if (node.type === 'bedrock_fallback' && rt && rt.rps > 0.3) {
               alertText = 'FAILOVER ACTIVE';
               alertClass = 'bg-emerald-500 text-slate-950';
-            } else if (node.type === 'cache' && rt && rt.cacheHitRate >= 0.6) {
-              alertText = `${Math.round(rt.cacheHitRate * 100)}% CACHE HIT`;
-              alertClass = 'bg-cyan-400 text-slate-950';
             }
 
             nextLabels.push({
               id: node.id,
               label: node.label,
-              sublabel: node.sublabel || AWS_SERVICE_CATALOG[node.type].awsService,
               cost: rt && rt.monthlyCost > 0 ? formatMoney(rt.monthlyCost) : '',
+              color: AWS_SERVICE_CATALOG[node.type].color,
               alertText,
               alertClass,
               x: sx,
@@ -1130,7 +1241,7 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
     };
   }, [onConnectNodes, onPlaceNode, onSelectNode]);
 
-  // 2. Sync Nodes & Edges into 3D Scene
+  // 2. Sync Nodes & Edges
   useEffect(() => {
     const objs = sceneObjsRef.current;
     if (!objs) return;
@@ -1141,7 +1252,7 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
     objs.buildingHandles.clear();
 
     for (const node of nodes) {
-      const handle = buildGodTierBuilding(node);
+      const handle = buildArchitecturalBuilding(node);
       objs.buildingsGroup.add(handle.group);
       objs.buildingHandles.set(node.id, handle);
     }
@@ -1164,20 +1275,26 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
       const p1 = gridToWorld(src.gx, src.gy);
       const p2 = gridToWorld(dst.gx, dst.gy);
       const mid = p1.clone().add(p2).multiplyScalar(0.5);
-      const arcHeight = edge.kind === 'fallback' ? 1.55 : edge.kind === 'rag' ? 0.95 : 0.42;
-      p1.y = 0.24;
-      p2.y = 0.24;
+      const arcHeight = edge.kind === 'fallback' ? 1.5 : edge.kind === 'rag' ? 0.85 : 0.36;
+      p1.y = 0.22;
+      p2.y = 0.22;
       mid.y = arcHeight;
 
       const curve = new THREE.CatmullRomCurve3([p1, mid, p2]);
-      const tubeGeo = new THREE.TubeGeometry(curve, 28, edge.kind === 'fallback' ? 0.035 : 0.042, 8, false);
+      const tubeGeo = new THREE.TubeGeometry(
+        curve,
+        28,
+        edge.kind === 'fallback' ? 0.032 : 0.038,
+        8,
+        false
+      );
       const tubeMat = new THREE.MeshStandardMaterial({
         color: edge.kind === 'fallback' ? 0x10b981 : 0x38bdf8,
         emissive: edge.kind === 'fallback' ? 0x10b981 : 0x38bdf8,
-        emissiveIntensity: 0.7,
+        emissiveIntensity: 0.6,
         transparent: true,
         opacity: 0.55,
-        roughness: 0.15,
+        roughness: 0.2,
       });
       const tube = new THREE.Mesh(tubeGeo, tubeMat);
       objs.edgesGroup.add(tube);
@@ -1192,7 +1309,7 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
         className={`h-full w-full ${placeModeType ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
       />
 
-      {/* Crisp 3D-Projected Floating Labels */}
+      {/* Crisp Architectural Floating Labels */}
       <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
         {labels.map((lb) =>
           lb.visible ? (
@@ -1211,41 +1328,78 @@ export const City3DCanvas: React.FC<City3DCanvasProps> = ({
                 </span>
               )}
               <div
-                className={`rounded-lg border px-2 py-0.5 text-center shadow-xl backdrop-blur-md ${
+                className={`flex items-center gap-1.5 rounded-lg border px-2 py-0.5 shadow-xl backdrop-blur-md ${
                   lb.selected
-                    ? 'border-sky-400 bg-sky-950/90 text-sky-200'
+                    ? 'border-sky-400 bg-sky-950/90 text-sky-100'
                     : lb.status === 'critical'
                       ? 'border-rose-500/70 bg-slate-950/90 text-rose-200'
-                      : 'border-slate-700/60 bg-slate-950/75 text-slate-100'
+                      : 'border-slate-700/60 bg-slate-950/80 text-slate-100'
                 }`}
               >
-                <div className="whitespace-nowrap text-[11px] font-semibold leading-tight">
-                  {lb.label}
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: lb.color }}
+                />
+                <div className="leading-tight">
+                  <div className="whitespace-nowrap text-[11px] font-semibold">{lb.label}</div>
+                  {lb.cost && (
+                    <div className="font-mono text-[10px] font-bold text-amber-300">{lb.cost}</div>
+                  )}
                 </div>
-                {lb.cost && (
-                  <div className="font-mono text-[10px] font-bold text-amber-300">
-                    {lb.cost}
-                  </div>
-                )}
               </div>
             </div>
           ) : null
         )}
       </div>
 
-      {/* Camera & 360° Cinematic Orbit Controls */}
+      {/* Camera & Lighting Theme Dock (Bottom-Left) */}
       <div className="pointer-events-auto fixed bottom-4 left-4 z-20 flex flex-col gap-1.5 rounded-2xl border border-slate-700/70 bg-slate-950/85 p-2 shadow-2xl backdrop-blur-xl">
-        <button
-          onClick={() => setAutoOrbit((v) => !v)}
-          className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
-            autoOrbit
-              ? 'border-sky-400 bg-sky-500/25 text-sky-200 shadow-lg shadow-sky-500/20'
-              : 'border-slate-700/80 bg-slate-900/90 text-slate-200 hover:border-sky-400/60'
-          }`}
-        >
-          <Rotate3d className={`h-3.5 w-3.5 text-sky-400 ${autoOrbit ? 'animate-spin' : ''}`} />
-          360° Orbit
-        </button>
+        <div className="flex gap-1">
+          <button
+            onClick={() => setAutoOrbit((v) => !v)}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+              autoOrbit
+                ? 'border-sky-400 bg-sky-500/25 text-sky-200'
+                : 'border-slate-700/80 bg-slate-900/90 text-slate-200 hover:border-sky-400/60'
+            }`}
+          >
+            <Rotate3d className={`h-3.5 w-3.5 text-sky-400 ${autoOrbit ? 'animate-spin' : ''}`} />
+            360°
+          </button>
+          <button
+            onClick={() => setTheme('dusk')}
+            className={`rounded-xl border p-1.5 transition ${
+              theme === 'dusk'
+                ? 'border-amber-400/70 bg-amber-500/20 text-amber-300'
+                : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
+            }`}
+            title="Dusk Architectural Studio"
+          >
+            <Sunset className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={() => setTheme('daylight')}
+            className={`rounded-xl border p-1.5 transition ${
+              theme === 'daylight'
+                ? 'border-sky-400/70 bg-sky-500/20 text-sky-300'
+                : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
+            }`}
+            title="Clean Daylight Studio"
+          >
+            <Sun className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={() => setTheme('night')}
+            className={`rounded-xl border p-1.5 transition ${
+              theme === 'night'
+                ? 'border-indigo-400/70 bg-indigo-500/20 text-indigo-300'
+                : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
+            }`}
+            title="Cyber Night Mode"
+          >
+            <Moon className="h-3.5 w-3.5" />
+          </button>
+        </div>
         <div className="flex gap-1">
           <button
             onClick={() => cameraApiRef.current?.setView('iso')}

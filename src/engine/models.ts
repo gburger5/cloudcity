@@ -133,6 +133,15 @@ export const AWS_SERVICE_CATALOG: Record<NodeType, NodePaletteItem> = {
     color: '#f43f5e',
     defaultConfig: { maxRps: 1800, baseLatencyMs: 12, baseMonthlyCost: 160, blockRate: 0.03 },
   },
+  alb: {
+    type: 'alb',
+    label: 'Application Load Balancer',
+    awsService: 'Elastic Load Balancing (ALB)',
+    category: 'Edge & Network',
+    shortDesc: 'Multi-AZ Layer 7 HTTP/HTTPS load balancer',
+    color: '#a855f7',
+    defaultConfig: { maxRps: 2400, baseLatencyMs: 11, baseMonthlyCost: 145 },
+  },
   apigw: {
     type: 'apigw',
     label: 'Amazon API Gateway',
@@ -150,6 +159,15 @@ export const AWS_SERVICE_CATALOG: Record<NodeType, NodePaletteItem> = {
     shortDesc: 'Serverless event-driven compute functions',
     color: '#f97316',
     defaultConfig: { maxRps: 500, baseLatencyMs: 48, baseMonthlyCost: 380 },
+  },
+  ec2: {
+    type: 'ec2',
+    label: 'EC2 Auto Scaling',
+    awsService: 'Amazon EC2 Auto Scaling',
+    category: 'Compute & Integration',
+    shortDesc: 'Multi-AZ web/app fleet behind ALB',
+    color: '#ea580c',
+    defaultConfig: { maxRps: 900, baseLatencyMs: 26, baseMonthlyCost: 780 },
   },
   ecs: {
     type: 'ecs',

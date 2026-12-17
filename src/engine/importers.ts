@@ -65,7 +65,9 @@ function mapTerraformResource(tfType: string, name: string): RawParsedResource |
 
   if (t.includes('cloudfront')) return { type: 'cdn', label: cleanName, sublabel: 'Amazon CloudFront' };
   if (t.includes('waf')) return { type: 'waf', label: cleanName, sublabel: 'AWS WAF' };
-  if (t.includes('apigateway') || t.includes('api_gateway') || t.includes('lb'))
+  if (t.includes('alb') || t.includes('aws_lb'))
+    return { type: 'alb', label: cleanName, sublabel: 'Application Load Balancer' };
+  if (t.includes('apigateway') || t.includes('api_gateway'))
     return { type: 'apigw', label: cleanName, sublabel: 'Amazon API Gateway' };
   if (t.includes('guardrail')) return { type: 'guardrail', label: cleanName, sublabel: 'Bedrock Guardrails' };
   if (t.includes('elasticache') || t.includes('redis'))
@@ -75,6 +77,8 @@ function mapTerraformResource(tfType: string, name: string): RawParsedResource |
   if (t.includes('sqs')) return { type: 'sqs', label: cleanName, sublabel: 'Amazon SQS' };
   if (t.includes('bedrock') || t.includes('sagemaker'))
     return { type: 'bedrock', label: cleanName, sublabel: 'Amazon Bedrock' };
+  if (t.includes('autoscaling') || t.includes('aws_instance'))
+    return { type: 'ec2', label: cleanName, sublabel: 'EC2 Auto Scaling' };
   if (t.includes('lambda')) return { type: 'compute', label: cleanName, sublabel: 'AWS Lambda' };
   if (t.includes('opensearch')) return { type: 'opensearch', label: cleanName, sublabel: 'OpenSearch Serverless' };
   if (t.includes('dynamodb')) return { type: 'dynamodb', label: cleanName, sublabel: 'Amazon DynamoDB' };
@@ -116,8 +120,10 @@ const TIER_COLUMN: Record<NodeType, number> = {
   users: 1,
   cdn: 2,
   waf: 3,
+  alb: 4,
   apigw: 4,
   ecs: 5,
+  ec2: 5,
   compute: 5,
   guardrail: 6,
   cache: 6,
@@ -289,6 +295,12 @@ export function exportBlueprintToTerraform(nodes: CityNode[], name: string): str
         break;
       case 'waf':
         lines.push(`resource "aws_wafv2_web_acl" "${slug}" {\n  name  = "${slug}"\n  scope = "REGIONAL"\n}\n`);
+        break;
+      case 'alb':
+        lines.push(`resource "aws_lb" "${slug}" {\n  name               = "${slug}"\n  load_balancer_type = "application"\n}\n`);
+        break;
+      case 'ec2':
+        lines.push(`resource "aws_autoscaling_group" "${slug}" {\n  name             = "${slug}"\n  desired_capacity = 4\n  max_size         = 12\n  min_size         = 2\n}\n`);
         break;
       case 'apigw':
         lines.push(`resource "aws_apigatewayv2_api" "${slug}" {\n  name          = "${slug}"\n  protocol_type = "HTTP"\n}\n`);
